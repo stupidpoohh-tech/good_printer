@@ -131,6 +131,18 @@ body {
   }
 }
 
+/* 터치 기기: 키보드 힌트 숨김, 탭 힌트 표시 */
+.touch-only { display: none; }
+@media (pointer: coarse) {
+  .kbd, .hint-key { display: none !important; }
+  .touch-only { display: inline; }
+}
+html, body {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
 @keyframes eject {
   from { transform: translateY(-46px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }

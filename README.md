@@ -28,6 +28,17 @@ npm run dev
 
 밸런스 시뮬레이션(자동 플레이어로 하루 결과 출력): `SIM=1 npx vitest run src/state/balance.sim.test.ts --silent=false`
 
+## 화면 모드
+
+| 모드 | 조건 | 스테이지 | 구성 |
+| --- | --- | --- | --- |
+| 데스크톱 | 화면이 가로로 넓을 때 | 1280×720 | 좌측 카운터 씬 / 우측 복합기 |
+| 모바일 | 화면이 세로로 길 때 | 폭 720, 높이 1280~1560(화면 비율에 맞춤) | 세로 목업 구성: 상단 씬 → 복합기 설정 → [서식 선택 · 인쇄 검수판] → 배출구·스테이플러 |
+
+- 데스크톱 브라우저에서 모바일 화면을 확인하려면 주소 뒤에 `?layout=mobile`(반대는 `?layout=desktop`)을 붙입니다.
+- 모바일에서는 출력 배출구 패널 아무 곳이나 탭하면 스테이플이 찍힙니다(지연이 적은 pointerdown 사용). 터치 기기에서는 단축키 표시가 숨겨집니다.
+- 모드 판정과 스테이지 크기는 `src/state/layout.ts`, 씬 배치값은 `src/data/sceneLayouts.ts`에 있습니다.
+
 ## 게임 루프
 
 1. **주문 수신** — 고객 말풍선 + 요약 태그 칩(`지출결의서`, `2부`, `양면`, `스테이플` …)
@@ -97,6 +108,7 @@ Vite 번들 출력 경로는 `/_app/`으로 바꿔 두었습니다. `/assets/`�
 `docs/reference/mockup_landscape.png`(1-bit 픽셀 목업)에서 `scripts/extract_mockup_assets.py`로 잘라낸 임시 에셋이 들어 있습니다. 같은 경로에 정식 분리 에셋을 덮어쓰면 그대로 교체됩니다. 목업을 바꾼 뒤 다시 추출하려면 `python3 scripts/extract_mockup_assets.py`(Pillow 필요)를 실행합니다.
 
 - 카운터 씬: 말풍선·고양이·유리병을 지운 배경, 카운터 앞면 전경 레이어
+- 모바일용 와이드 씬: 목업 씬 전체 폭(강아지·말풍선 제거, 카운터 끝선 복원)
 - 고객: 고양이(신입·인사·인턴), 강아지(팀장·회계·방문객) — 목업 캐릭터가 2종이라 6명이 나눠 씁니다
 - 팁 병, 스테이플러
 
@@ -106,6 +118,8 @@ Vite 번들 출력 경로는 `/_app/`으로 바꿔 두었습니다. `/assets/`�
 | --- | --- | --- | --- |
 | `/assets/scene_counter.png` | 428×670 | 856×1340 | 좌측 카운터 씬 배경. 카운터 상판 앞선이 위에서 386px(표시 기준) |
 | `/assets/counter_front.png` | 428×285 | 856×570 | 카운터 앞면 전경(불투명). 고객 하반신을 가림. 맨 위 = 상판 앞선 |
+| `/assets/scene_counter_wide.png` | 720×528 | 1440×1056 | 모바일 상단 씬. 카운터 상판 앞선이 위에서 306px |
+| `/assets/counter_front_wide.png` | 720×223 | 1440×446 | 모바일 카운터 앞면 전경 |
 | `/assets/bg_base.png` | 1280×720 | 2560×1440 | 스테이지 전체 바탕(패널 사이 여백에 보임). 없으면 흰 종이 도트 |
 | `/assets/sprites/customer_<id>.png` | 190×230 영역에 200×242로 표시 | 380×460 투명 PNG | 상반신. **이미지 하단 = 카운터 상판 선**. `<id>`: `rookie`, `manager`, `hr`, `finance`, `intern`, `visitor` |
 | `/assets/sprites/tip_jar.png` | 62×84 | 2배 | 카운터 위 팁 병 |
@@ -113,7 +127,7 @@ Vite 번들 출력 경로는 `/_app/`으로 바꿔 두었습니다. `/assets/`�
 | `/assets/sprites/paper_sheet.png` | 72×52 | 144×104 | 배출구의 출력물 한 장 |
 | `/assets/sprites/form_<id>.png` | 36×50 | 72×100 | 서식 트레이 썸네일. `<id>`: `draft`, `draft_memo`, `expense`, `expense_old`, `employment`, `employment_en`, `official`, `label` |
 
-- 씬 안의 배치 좌표(카운터 선, 고객 위치, 팁 병 위치)는 `src/utils/fallbackArt.ts`의 `SCENE`과 `src/components/CounterPanel.tsx` 상단 상수에 있습니다. 새 씬 이미지의 카운터 높이가 다르면 이 값만 맞추면 됩니다.
+- 씬 안의 배치 좌표(카운터 선, 고객·팁 병·말풍선·대기열 위치)는 `src/data/sceneLayouts.ts`의 `DESKTOP_SCENE` / `MOBILE_SCENE`에 있습니다. 새 씬 이미지의 카운터 높이가 다르면 이 값만 맞추면 됩니다.
 - 고객 스프라이트는 표정 1장을 공용으로 씁니다. 표정 변화는 말풍선 옆 기호(♪ … !!)와 흔들림으로 표시합니다.
 - 에셋 목록은 `src/data/assets.ts`, 로더는 `src/utils/assetLoader.ts`에 있습니다.
 

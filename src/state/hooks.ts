@@ -1,10 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useGameStore } from './store';
 import { FORMS } from '../data/forms';
 import { sound } from '../utils/sound';
-
-export const STAGE_W = 1280;
-export const STAGE_H = 720;
 
 /** requestAnimationFrame 기반 고정 루프 → TICK 디스패치 */
 export function useGameLoop() {
@@ -106,16 +103,4 @@ export function useKeyboard() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-}
-
-/** 1280×720 스테이지를 창 크기에 맞춰 16:9로 축소/확대 */
-export function useStageScale(): number {
-  const calc = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
-  const [scale, setScale] = useState(calc);
-  useEffect(() => {
-    const onResize = () => setScale(calc());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  return scale;
 }

@@ -8,6 +8,9 @@ export const ASSETS = {
   sceneCounter: '/assets/scene_counter.png',
   /** 카운터 앞면 전경: 고객 하반신을 가리는 레이어. 표시 428×285, 상단 = 카운터 상판 선 */
   counterFront: '/assets/counter_front.png',
+  /** 모바일(세로)용 와이드 씬·전경. 표시 720×528 */
+  sceneCounterWide: '/assets/scene_counter_wide.png',
+  counterFrontWide: '/assets/counter_front_wide.png',
   tipJar: '/assets/sprites/tip_jar.png',
   stapler: '/assets/sprites/stapler.png',
   paper: '/assets/sprites/paper_sheet.png',

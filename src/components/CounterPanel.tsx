@@ -2,7 +2,8 @@ import { useGame } from '../state/store';
 import { customerSprite } from '../data/orders';
 import { ASSETS } from '../data/assets';
 import { Sprite } from './Sprite';
-import { drawCounterFrontOnly, drawCounterScene, drawCustomer, drawTipJar, SCENE, type Mood } from '../utils/fallbackArt';
+import { drawCustomer, drawTipJar, makeCounterFrontDraw, makeCounterSceneDraw, type Mood } from '../utils/fallbackArt';
+import { DESKTOP_SCENE, type SceneLayout } from '../data/sceneLayouts';
 import type { Order } from '../types';
 
 function moodOf(o: Order, settlementTags: string[] | null): Mood {
@@ -13,13 +14,11 @@ function moodOf(o: Order, settlementTags: string[] | null): Mood {
   return 'angry';
 }
 
-/** 패널 높이(main 670 − 상하 여백) */
-const PANEL_H = 646;
-/** 고객 스프라이트 표시 크기·위치: 하단이 카운터 상판 선에 닿도록 */
-const CUSTOMER = { w: 200, h: 242, cx: 285 };
-const TIP_JAR = { left: 356, top: 343, w: 62, h: 84 };
-
-export function CounterPanel() {
+export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout }) {
+  const L = layout;
+  const SCENE = L;
+  const CUSTOMER = L.customer;
+  const TIP_JAR = L.tipJar;
   const active = useGame((g) => g.active);
   const queue = useGame((g) => g.queue);
   const phase = useGame((g) => g.phase);
@@ -43,10 +42,10 @@ export function CounterPanel() {
       : null;
 
   return (
-    <section className="relative w-[428px] shrink-0 overflow-hidden rounded-[14px] bg-paper" style={{ height: PANEL_H }} aria-label="카운터·주문 영역">
+    <section className={`relative shrink-0 overflow-hidden bg-paper ${L.rounded ? 'rounded-[14px]' : ''}`} style={{ width: L.width, height: L.panelHeight }} aria-label="카운터·주문 영역">
       {/* 1. 배경 씬 */}
       <div className="absolute left-0 top-0">
-        <Sprite src={ASSETS.sceneCounter} width={SCENE.width} height={SCENE.height} draw={drawCounterScene} alt="" />
+        <Sprite src={L.scene} width={L.width} height={L.height} draw={makeCounterSceneDraw(L)} drawKey={L.scene} alt="" />
       </div>
 
       {/* 2. 고객 (카운터 뒤) */}
@@ -66,14 +65,14 @@ export function CounterPanel() {
           )}
         </div>
       ) : (
-        <div className="absolute w-full text-center text-[15px] font-bold text-ink-soft" style={{ top: SCENE.counterLineY - 120, left: 90, width: 300 }}>
+        <div className="absolute text-center text-[15px] font-bold text-ink-soft" style={{ top: SCENE.counterLineY - 120, left: CUSTOMER.cx - 150, width: 300 }}>
           {closed ? 'CLOSED' : '다음 손님을 기다리는 중…'}
         </div>
       )}
 
       {/* 3. 카운터 앞면 전경 */}
       <div className="absolute left-0" style={{ top: SCENE.counterLineY - 1 }}>
-        <Sprite src={ASSETS.counterFront} width={SCENE.width} height={SCENE.height - SCENE.counterLineY + 1} draw={drawCounterFrontOnly} alt="" />
+        <Sprite src={L.front} width={L.width} height={L.height - L.counterLineY + 1} draw={makeCounterFrontDraw(L)} drawKey={L.front} alt="" />
       </div>
 
       {/* 4. 팁 jar (카운터 위) */}
@@ -87,7 +86,7 @@ export function CounterPanel() {
       </div>
 
       {/* 5. 대기열 (벽 상단) */}
-      <div className="absolute left-3 top-3 flex h-[52px] items-center gap-2">
+      <div className="absolute flex h-[52px] items-center gap-2" style={{ left: L.queue.left, top: L.queue.top }}>
         <span className="chip text-[12px]">대기열</span>
         {queue.map((o) => {
           const r = o.patience / o.patienceMax;
@@ -109,7 +108,7 @@ export function CounterPanel() {
 
       {/* 6. 말풍선 + 요약 태그 칩 (목업과 같이 말풍선 안에 배치) */}
       {bubble && (
-        <div key={`${active?.id}-${showResult ? 'r' : 'o'}`} className="anim-pop absolute left-3 right-3 top-[70px] rounded-[16px] border-[3px] border-ink bg-paper px-4 py-3">
+        <div key={`${active?.id}-${showResult ? 'r' : 'o'}`} className="anim-pop absolute z-10 rounded-[16px] border-[3px] border-ink bg-paper px-4 py-3" style={{ left: L.bubble.left, right: L.bubble.right, top: L.bubble.top }}>
           {active && <div className="mb-1 text-[12px] font-bold text-ink-soft">{active.customer.name} · {active.customer.role}</div>}
           <div className="text-[17px] font-black leading-snug">{bubble}</div>
           {active && !showResult && (
@@ -121,13 +120,13 @@ export function CounterPanel() {
               ))}
             </div>
           )}
-          <div className="absolute -bottom-[14px] h-0 w-0 border-x-[11px] border-t-[14px] border-x-transparent border-t-ink" style={{ left: CUSTOMER.cx - 12 - 12 }} />
-          <div className="absolute -bottom-[9px] h-0 w-0 border-x-[8px] border-t-[10px] border-x-transparent border-t-paper" style={{ left: CUSTOMER.cx - 12 - 9 }} />
+          <div className="absolute -bottom-[14px] h-0 w-0 border-x-[11px] border-t-[14px] border-x-transparent border-t-ink" style={{ left: CUSTOMER.cx - L.bubble.left - 14 }} />
+          <div className="absolute -bottom-[9px] h-0 w-0 border-x-[8px] border-t-[10px] border-x-transparent border-t-paper" style={{ left: CUSTOMER.cx - L.bubble.left - 11 }} />
         </div>
       )}
 
       {/* 7. 카운터 앞면 정보: 주문 번호 · 인내심 */}
-      <div className="absolute left-4 right-4" style={{ top: SCENE.frontLines[1] + 14 }}>
+      <div className="absolute" style={{ left: L.info.left, top: L.info.top, width: L.info.width }}>
         <div className="flex items-center justify-between text-[12px] font-black">
           <span>ORDER {active ? `#${String(active.id).padStart(3, '0')}` : '—'}</span>
           {active && phase !== 'SETTLEMENT' && <span className="text-ink-soft">인내심</span>}
@@ -147,7 +146,7 @@ export function CounterPanel() {
       </div>
 
       {/* 프레임 */}
-      <div className="pointer-events-none absolute inset-0 rounded-[14px] border-[3px] border-ink" />
+      <div className={`pointer-events-none absolute inset-0 border-ink ${L.rounded ? 'rounded-[14px] border-[3px]' : 'border-y-[3px]'}`} />
     </section>
   );
 }

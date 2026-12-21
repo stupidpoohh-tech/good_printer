@@ -1,6 +1,7 @@
 import { useGame, useGameStore } from '../state/store';
 import { formatClock } from '../state/gameMachine';
 import { formatWon } from '../utils/scoring';
+import { useLayoutMode } from '../state/layout';
 
 export function Header() {
   const day = useGame((g) => g.day);
@@ -19,6 +20,40 @@ export function Header() {
   const goal = Math.max(0, Math.min(1, net / target));
   const remain = Math.max(0, dayLength - clock);
   const urgent = remain < 20 && !closed;
+  const mobile = useLayoutMode() === 'mobile';
+
+  if (mobile) {
+    // 목업 세로형: 1행 Day·시간·버튼 / 2행 목표·현재 매출·대기
+    return (
+      <header className="flex h-[96px] flex-col justify-center gap-2 border-b-[3px] border-ink bg-paper px-4 text-ink">
+        <div className="flex items-center gap-3">
+          <div className="chip text-[20px]">DAY {day}</div>
+          <span className={`text-[26px] font-black tabular-nums ${urgent ? 'text-alert' : ''}`}>{closed ? '영업 종료' : formatClock(clock, dayLength)}</span>
+          <div className="h-[14px] flex-1 overflow-hidden rounded-full border-2 border-ink bg-paper">
+            <div className="h-full bg-ink" style={{ width: `${progress * 100}%` }} />
+          </div>
+          <button className={`btn h-[42px] w-[48px] text-[20px] ${muted ? '' : 'btn-on'}`} onClick={() => setUi({ muted: !muted })} aria-label={muted ? '사운드 켜기' : '음소거'}>
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <button className={`btn h-[42px] w-[48px] text-[18px] ${paused ? 'btn-on' : ''}`} onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })} aria-label="일시정지">
+            {paused ? '▶' : '⏸'}
+          </button>
+          <button className="btn h-[42px] w-[42px] text-[18px]" onClick={() => setUi({ helpOpen: true })} aria-label="도움말">
+            ?
+          </button>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-[15px] font-bold text-ink-soft">목표 {formatWon(target)}</span>
+          <span className="text-[15px] font-bold text-ink-soft">/ 현재</span>
+          <span className={`text-[22px] font-black tabular-nums ${net < 0 ? 'text-alert' : ''}`}>{formatWon(net)}</span>
+          <div className="h-[14px] flex-1 overflow-hidden rounded-full border-2 border-ink bg-paper">
+            <div className="h-full transition-[width] duration-300" style={{ width: `${goal * 100}%`, background: goal >= 1 ? 'var(--color-mint)' : 'var(--color-ink)' }} />
+          </div>
+          <span className="chip text-[15px]">대기 {waiting}명</span>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="flex h-[50px] items-center gap-3 border-b-[3px] border-ink bg-paper px-4 text-ink">

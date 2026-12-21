@@ -19,7 +19,11 @@ SPRITES = OUT / "sprites"
 # 카운터 씬 크롭 영역 (좌측 패널 428x670 비율에 맞춤)
 SCENE_BOX = (45, 177, 402, 734)
 SCENE_SIZE = (428, 670)  # 표시 크기, 2배로 저장
-COUNTER_LINE_Y = 498  # 카운터 상판 앞선(원본 좌표)
+COUNTER_LINE_Y = 498
+
+# 모바일용 와이드 씬 (목업 씬 전체 폭, 표시 720x528)
+WIDE_BOX = (23, 177, 779, 731)
+WIDE_SIZE = (720, 528)  # 카운터 상판 앞선(원본 좌표)
 
 BG_THRESHOLD = 232  # 이보다 밝은 픽셀을 배경(흰색)으로 간주
 
@@ -155,6 +159,26 @@ def main() -> None:
     front.save(OUT / "counter_front.png", optimize=True)
 
     print("scene", scene_big.size, "front", front.size, "line_y(display)", line_y / 2)
+
+    # ── 모바일(세로) 화면용 와이드 씬: 목업 씬 전체 폭 ─────────────────
+    wide = scene.copy()
+    fill_white(wide, (338, 196, 650, 386))  # 말풍선 전체
+    # 강아지 제거 후 카운터 오른쪽 끝을 다시 그림
+    fill_white(wide, (404, 466, 557, 704))
+    fill_white(wide, (557, 532, 604, 704))
+    fill_white(wide, (556, 512, 576, 533))  # 강아지 끈 끝
+    ink = (17, 17, 17)
+    for y0, y1 in ((498, 501), (543, 545), (557, 559), (655, 657)):
+        wide.paste(ink, (404, y0, 441, y1))
+    wide.paste(ink, (438, 498, 441, 657))
+    wide_crop = wide.crop(WIDE_BOX)
+    ww, wh = WIDE_SIZE[0] * 2, WIDE_SIZE[1] * 2
+    wide_big = wide_crop.resize((ww, wh), Image.LANCZOS)
+    wide_big.save(OUT / "scene_counter_wide.png", optimize=True)
+    kw = wh / (WIDE_BOX[3] - WIDE_BOX[1])
+    wline = round((COUNTER_LINE_Y - WIDE_BOX[1]) * kw)
+    wide_big.crop((0, wline - 2, ww, wh)).convert("RGBA").save(OUT / "counter_front_wide.png", optimize=True)
+    print("wide", wide_big.size, "line_y(display)", wline / 2)
 
 
 if __name__ == "__main__":

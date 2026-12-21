@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
+import { useLayoutMode } from '../state/layout';
 import { formatWon } from '../utils/scoring';
 import { createShareCode, fetchLeaderboard, getNickname, saveDayResult, setNickname, type ScoreEntry } from '../utils/api';
 
@@ -73,6 +74,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
     };
   }, [r]);
 
+  const mobile = useLayoutMode() === 'mobile';
   if (!r) return null;
   const rows: [string, number][] = [
     ['매출', r.revenue],
@@ -91,7 +93,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-night/55">
-      <div className="anim-pop panel flex w-[760px] gap-5 p-6">
+      <div className={`anim-pop panel flex gap-5 p-6 ${mobile ? 'w-[660px] flex-col' : 'w-[760px]'}`}>
         <div className="flex-1">
           <div className="text-[13px] font-bold text-ink-soft">{r.dateKey} 영업 마감</div>
           <div className="mt-1 flex items-center gap-3">
@@ -150,7 +152,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
           </div>
         </div>
 
-        <div className="flex w-[280px] flex-col rounded-[14px] border-[3px] border-ink bg-cream p-3">
+        <div className={`flex flex-col rounded-[14px] border-[3px] border-ink bg-cream p-3 ${mobile ? 'min-h-[260px] w-full' : 'w-[280px]'}`}>
           <div className="flex items-center justify-between">
             <span className="text-[14px] font-black">오늘의 랭킹</span>
             <span className="text-[11px] text-ink-soft">{board?.source === 'remote' ? '온라인' : '이 기기'}</span>

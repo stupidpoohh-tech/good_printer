@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useGame, useGameStore } from './state/store';
-import { STAGE_H, STAGE_W, useFxSounds, useGameLoop, useKeyboard, useStageScale } from './state/hooks';
+import { useFxSounds, useGameLoop, useKeyboard } from './state/hooks';
+import { LayoutContext, useStageLayout } from './state/layout';
+import { DESKTOP_SCENE, MOBILE_SCENE } from './data/sceneLayouts';
 import { Header } from './components/Header';
 import { CounterPanel } from './components/CounterPanel';
-import { CopierWorkspace } from './components/CopierWorkspace';
+import { CopierWorkspace, MobileWorkspace } from './components/CopierWorkspace';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { Sprite } from './components/Sprite';
 import { ASSETS, ALL_ASSETS } from './data/assets';
@@ -116,7 +118,7 @@ function TitleScreen() {
           </button>
         </div>
         <button className="btn btn-primary mt-5 h-14 w-[260px] text-[20px]" onClick={start}>
-          영업 시작 <span className="text-[12px] text-white/80">Enter</span>
+          영업 시작 <span className="hint-key text-[12px] text-white/80">Enter</span>
         </button>
         <div className="mt-4 flex items-center gap-3 text-[12px] text-ink-soft">
           <span>오늘의 시드 {dateKey}</span>·<span>사운드는 음소거로 시작합니다</span>·
@@ -133,7 +135,8 @@ export function App() {
   useGameLoop();
   useKeyboard();
   useFxSounds();
-  const scale = useStageScale();
+  const stage = useStageLayout();
+  const mobile = stage.mode === 'mobile';
   const phase = useGame((g) => g.phase);
   const actions = useDayEndActions();
 
@@ -142,26 +145,36 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-full w-full items-center justify-center">
-      <div
-        className="relative overflow-hidden bg-paper"
-        style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, transformOrigin: 'center', flex: 'none' }}
-      >
-        <div className="absolute inset-0">
-          <Sprite src={ASSETS.background} width={STAGE_W} height={STAGE_H} draw={drawPaperBackground} fit="cover" alt="" />
+    <LayoutContext.Provider value={stage.mode}>
+      <div className="flex h-full w-full items-center justify-center overflow-hidden">
+        <div
+          className="relative overflow-hidden bg-paper"
+          style={{ width: stage.width, height: stage.height, transform: `scale(${stage.scale})`, transformOrigin: 'center', flex: 'none' }}
+        >
+          <div className="absolute inset-0">
+            <Sprite src={ASSETS.background} width={stage.width} height={stage.height} draw={drawPaperBackground} drawKey={`${stage.width}x${stage.height}`} fit="cover" alt="" />
+          </div>
+          {mobile ? (
+            <div className="relative flex h-full flex-col">
+              <Header />
+              <CounterPanel layout={MOBILE_SCENE} />
+              <MobileWorkspace />
+            </div>
+          ) : (
+            <div className="relative flex h-full flex-col">
+              <Header />
+              <main className="flex h-[670px] gap-[16px] pb-[14px] pl-[12px] pt-[10px]">
+                <CounterPanel layout={DESKTOP_SCENE} />
+                <CopierWorkspace />
+              </main>
+            </div>
+          )}
+          {phase === 'TITLE' && <TitleScreen />}
+          {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
+          <PauseOverlay />
+          <HelpModal />
         </div>
-        <div className="relative flex h-full flex-col">
-          <Header />
-          <main className="flex h-[670px] gap-[16px] pb-[14px] pl-[12px] pt-[10px]">
-            <CounterPanel />
-            <CopierWorkspace />
-          </main>
-        </div>
-        {phase === 'TITLE' && <TitleScreen />}
-        {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
-        <PauseOverlay />
-        <HelpModal />
       </div>
-    </div>
+    </LayoutContext.Provider>
   );
 }

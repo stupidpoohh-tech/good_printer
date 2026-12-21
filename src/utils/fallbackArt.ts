@@ -217,50 +217,48 @@ export function drawSheet(tint: string): DrawFn {
   };
 }
 
-// ── 1-bit 카운터 씬 폴백 (scene_counter.png / counter_front.png 누락 시) ──
-/** 카운터 씬 레이아웃 상수(좌측 패널 428×670 좌표) — 목업 추출 에셋과 동일 */
-export const SCENE = {
-  width: 428,
-  height: 670,
-  counterLineY: 386,
-  frontLines: [440, 457, 575],
-} as const;
+// ── 1-bit 카운터 씬 폴백 (씬 이미지 누락 시) ──
+interface SceneLines {
+  height: number;
+  counterLineY: number;
+  frontLines: number[];
+  counterRight?: number;
+}
 
 function hline(ctx: CanvasRenderingContext2D, y: number, w: number, lw = 3) {
   ctx.fillStyle = '#111';
   ctx.fillRect(0, y - lw / 2, w, lw);
 }
 
-export const drawCounterScene: DrawFn = (ctx, w, h) => {
+function drawFront(ctx: CanvasRenderingContext2D, w: number, top: number, bottom: number, lines: number[], right?: number) {
+  const cw = right ?? w;
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, w, h);
-  // 문
-  ctx.strokeStyle = '#111';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 104, 168, 290);
-  ctx.strokeRect(20, 128, 132, 120);
-  ctx.beginPath();
-  ctx.arc(140, 270, 6, 0, Math.PI * 2);
-  ctx.stroke();
-  drawCounterFront(ctx, w, h);
-};
+  ctx.fillRect(0, top, w, bottom - top);
+  hline(ctx, top, cw);
+  for (const y of lines) hline(ctx, y, cw);
+  if (right) ctx.fillRect(right - 3, top, 3, lines[lines.length - 1] - top);
+}
 
-export const drawCounterFront: DrawFn = (ctx, w, h) => {
-  const scaleY = h / SCENE.height;
-  const top = SCENE.counterLineY * scaleY;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, top, w, h - top);
-  hline(ctx, top, w);
-  for (const y of SCENE.frontLines) hline(ctx, y * scaleY, w);
-};
+export function makeCounterSceneDraw(l: SceneLines): DrawFn {
+  return (ctx, w, h) => {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    const doorTop = l.counterLineY * 0.27;
+    ctx.strokeRect(20, doorTop, 140, l.counterLineY - doorTop);
+    ctx.strokeRect(34, doorTop + 22, 112, l.counterLineY * 0.3);
+    drawFront(ctx, w, l.counterLineY, h, l.frontLines, l.counterRight);
+  };
+}
 
 /** 전경 레이어 단독 폴백(상단 = 카운터 상판 선) */
-export const drawCounterFrontOnly: DrawFn = (ctx, w, h) => {
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, w, h);
-  hline(ctx, 2, w);
-  for (const y of SCENE.frontLines) hline(ctx, y - SCENE.counterLineY, w);
-};
+export function makeCounterFrontDraw(l: SceneLines): DrawFn {
+  return (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    drawFront(ctx, w, 1, h, l.frontLines.map((y) => y - l.counterLineY + 1), l.counterRight);
+  };
+}
 
 /** 스테이지 배경 폴백: 흰 종이 + 1-bit 도트 */
 export const drawPaperBackground: DrawFn = (ctx, w, h) => {
