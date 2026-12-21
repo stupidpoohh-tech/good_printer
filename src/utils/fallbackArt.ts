@@ -216,3 +216,56 @@ export function drawSheet(tint: string): DrawFn {
     for (let y = h * 0.3; y < h - 8; y += h * 0.12) ctx.fillRect(8, y, w - 16, 2);
   };
 }
+
+// ── 1-bit 카운터 씬 폴백 (scene_counter.png / counter_front.png 누락 시) ──
+/** 카운터 씬 레이아웃 상수(좌측 패널 428×670 좌표) — 목업 추출 에셋과 동일 */
+export const SCENE = {
+  width: 428,
+  height: 670,
+  counterLineY: 386,
+  frontLines: [440, 457, 575],
+} as const;
+
+function hline(ctx: CanvasRenderingContext2D, y: number, w: number, lw = 3) {
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, y - lw / 2, w, lw);
+}
+
+export const drawCounterScene: DrawFn = (ctx, w, h) => {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  // 문
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 104, 168, 290);
+  ctx.strokeRect(20, 128, 132, 120);
+  ctx.beginPath();
+  ctx.arc(140, 270, 6, 0, Math.PI * 2);
+  ctx.stroke();
+  drawCounterFront(ctx, w, h);
+};
+
+export const drawCounterFront: DrawFn = (ctx, w, h) => {
+  const scaleY = h / SCENE.height;
+  const top = SCENE.counterLineY * scaleY;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, top, w, h - top);
+  hline(ctx, top, w);
+  for (const y of SCENE.frontLines) hline(ctx, y * scaleY, w);
+};
+
+/** 전경 레이어 단독 폴백(상단 = 카운터 상판 선) */
+export const drawCounterFrontOnly: DrawFn = (ctx, w, h) => {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  hline(ctx, 2, w);
+  for (const y of SCENE.frontLines) hline(ctx, y - SCENE.counterLineY, w);
+};
+
+/** 스테이지 배경 폴백: 흰 종이 + 1-bit 도트 */
+export const drawPaperBackground: DrawFn = (ctx, w, h) => {
+  ctx.fillStyle = '#FAFAF7';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(17,17,17,0.08)';
+  for (let y = 6; y < h; y += 12) for (let x = (y / 12) % 2 ? 6 : 0; x < w; x += 12) ctx.fillRect(x, y, 2, 2);
+};

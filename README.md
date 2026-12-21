@@ -72,13 +72,15 @@ TITLE → ORDER_ACTIVE ⇄ CONFIGURING → SPOOLING → (STAPLING) → SETTLEMEN
 │   ├── _redirects          # SPA 라우팅
 │   ├── fonts/              # Freesentation woff2 (선택)
 │   └── assets/
-│       ├── bg_base.png     # (추가 예정)
-│       └── sprites/        # (추가 예정)
+│       ├── scene_counter.png, counter_front.png   # 목업 추출 임시 에셋
+│       └── sprites/        # 고객·팁 병·스테이플러 (임시)
 ├── src/
 │   ├── data/        forms.ts, orders.ts, assets.ts
 │   ├── state/       gameMachine.ts, store.ts, hooks.ts
 │   ├── utils/       scoring.ts, assetLoader.ts, fallbackArt.ts, sound.ts, api.ts, rng.ts
 │   └── components/  Header, CounterPanel, CopierWorkspace, StapleGauge, SettlementModal, MiniDoc, Sprite
+├── scripts/         extract_mockup_assets.py         # 목업 → 임시 에셋 추출
+├── docs/reference/  디자인 목업 원본
 ├── workers/         leaderboard.ts, wrangler.toml   # 선택: KV 기반 랭킹/공유 API
 ├── wrangler.toml    # Pages 설정
 └── README.md
@@ -90,21 +92,29 @@ Vite 번들 출력 경로는 `/_app/`으로 바꿔 두었습니다. `/assets/`�
 
 모든 이미지는 **선택**입니다. 파일이 없으면 Canvas/CSS 폴백 드로잉으로 그려지며 게임은 중단되지 않습니다. 아래 경로에 파일을 넣기만 하면 자동으로 교체됩니다(코드 수정 불필요).
 
+### 현재 들어 있는 임시 에셋 (목업에서 추출)
+
+`docs/reference/mockup_landscape.png`(1-bit 픽셀 목업)에서 `scripts/extract_mockup_assets.py`로 잘라낸 임시 에셋이 들어 있습니다. 같은 경로에 정식 분리 에셋을 덮어쓰면 그대로 교체됩니다. 목업을 바꾼 뒤 다시 추출하려면 `python3 scripts/extract_mockup_assets.py`(Pillow 필요)를 실행합니다.
+
+- 카운터 씬: 말풍선·고양이·유리병을 지운 배경, 카운터 앞면 전경 레이어
+- 고객: 고양이(신입·인사·인턴), 강아지(팀장·회계·방문객) — 목업 캐릭터가 2종이라 6명이 나눠 씁니다
+- 팁 병, 스테이플러
+
+### 경로 규칙
+
 | 경로 | 표시 크기(px) | 권장 원본 | 비고 |
 | --- | --- | --- | --- |
-| `/assets/bg_base.png` | 1280×720 | 2560×1440 | 전체 배경. 좌측 30% 영역이 카운터 뒤 공간으로 보임 |
-| `/assets/sprites/customer_rookie.png` | 190×230 | 380×460 투명 PNG | 김신입 (신입사원) |
-| `/assets/sprites/customer_manager.png` | 〃 | 〃 | 박팀장 (영업팀장) |
-| `/assets/sprites/customer_hr.png` | 〃 | 〃 | 이인사 (인사팀) |
-| `/assets/sprites/customer_finance.png` | 〃 | 〃 | 최회계 (재무팀) |
-| `/assets/sprites/customer_intern.png` | 〃 | 〃 | 정인턴 (인턴) |
-| `/assets/sprites/customer_visitor.png` | 〃 | 〃 | 한방문 (외부 방문객) |
-| `/assets/sprites/tip_jar.png` | 80×96 | 160×192 | 팁 병 |
+| `/assets/scene_counter.png` | 428×670 | 856×1340 | 좌측 카운터 씬 배경. 카운터 상판 앞선이 위에서 386px(표시 기준) |
+| `/assets/counter_front.png` | 428×285 | 856×570 | 카운터 앞면 전경(불투명). 고객 하반신을 가림. 맨 위 = 상판 앞선 |
+| `/assets/bg_base.png` | 1280×720 | 2560×1440 | 스테이지 전체 바탕(패널 사이 여백에 보임). 없으면 흰 종이 도트 |
+| `/assets/sprites/customer_<id>.png` | 190×230 영역에 200×242로 표시 | 380×460 투명 PNG | 상반신. **이미지 하단 = 카운터 상판 선**. `<id>`: `rookie`, `manager`, `hr`, `finance`, `intern`, `visitor` |
+| `/assets/sprites/tip_jar.png` | 62×84 | 2배 | 카운터 위 팁 병 |
 | `/assets/sprites/stapler.png` | 100×64 | 200×128 | 스테이플러 |
 | `/assets/sprites/paper_sheet.png` | 72×52 | 144×104 | 배출구의 출력물 한 장 |
 | `/assets/sprites/form_<id>.png` | 36×50 | 72×100 | 서식 트레이 썸네일. `<id>`: `draft`, `draft_memo`, `expense`, `expense_old`, `employment`, `employment_en`, `official`, `label` |
 
-- 고객 스프라이트는 현재 표정 1장을 공용으로 씁니다(폴백 드로잉은 인내심에 따라 표정이 바뀜). 표정별 스프라이트가 필요하면 `src/components/CounterPanel.tsx`의 `customerSprite()` 호출부에 mood를 붙이면 됩니다.
+- 씬 안의 배치 좌표(카운터 선, 고객 위치, 팁 병 위치)는 `src/utils/fallbackArt.ts`의 `SCENE`과 `src/components/CounterPanel.tsx` 상단 상수에 있습니다. 새 씬 이미지의 카운터 높이가 다르면 이 값만 맞추면 됩니다.
+- 고객 스프라이트는 표정 1장을 공용으로 씁니다. 표정 변화는 말풍선 옆 기호(♪ … !!)와 흔들림으로 표시합니다.
 - 에셋 목록은 `src/data/assets.ts`, 로더는 `src/utils/assetLoader.ts`에 있습니다.
 
 ### 서체

@@ -7,7 +7,7 @@ import { CopierWorkspace } from './components/CopierWorkspace';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { Sprite } from './components/Sprite';
 import { ASSETS, ALL_ASSETS } from './data/assets';
-import { drawBackground } from './utils/fallbackArt';
+import { drawPaperBackground } from './utils/fallbackArt';
 import { preloadAssets } from './utils/assetLoader';
 import { getBestByDay, getUnlockedDay } from './utils/api';
 import { todayKey } from './utils/rng';
@@ -65,7 +65,7 @@ function PauseOverlay() {
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-night/45">
       <div className="anim-pop panel flex w-[320px] flex-col items-center gap-3 p-6">
         <div className="text-[26px] font-black">일시정지</div>
-        <button className="btn h-11 w-full text-white" style={{ background: 'var(--color-blue)' }} onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}>
+        <button className="btn btn-primary h-11 w-full" onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}>
           계속하기
         </button>
         <button className="btn h-10 w-full" onClick={() => dispatch({ type: 'QUIT_TO_TITLE' })}>
@@ -115,7 +115,7 @@ function TitleScreen() {
             ›
           </button>
         </div>
-        <button className="btn mt-5 h-14 w-[260px] text-[20px] text-white" style={{ background: 'var(--color-blue)' }} onClick={start}>
+        <button className="btn btn-primary mt-5 h-14 w-[260px] text-[20px]" onClick={start}>
           영업 시작 <span className="text-[12px] text-white/80">Enter</span>
         </button>
         <div className="mt-4 flex items-center gap-3 text-[12px] text-ink-soft">
@@ -144,15 +144,15 @@ export function App() {
   return (
     <div className="flex h-full w-full items-center justify-center">
       <div
-        className="relative overflow-hidden bg-cream"
+        className="relative overflow-hidden bg-paper"
         style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, transformOrigin: 'center', flex: 'none' }}
       >
         <div className="absolute inset-0">
-          <Sprite src={ASSETS.background} width={STAGE_W} height={STAGE_H} draw={drawBackground} fit="cover" alt="" />
+          <Sprite src={ASSETS.background} width={STAGE_W} height={STAGE_H} draw={drawPaperBackground} fit="cover" alt="" />
         </div>
         <div className="relative flex h-full flex-col">
           <Header />
-          <main className="flex h-[670px] gap-[26px] pb-[14px] pl-[22px] pt-[10px]">
+          <main className="flex h-[670px] gap-[16px] pb-[14px] pl-[12px] pt-[10px]">
             <CounterPanel />
             <CopierWorkspace />
           </main>

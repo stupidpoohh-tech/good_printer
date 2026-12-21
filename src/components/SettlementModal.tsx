@@ -10,7 +10,7 @@ export function SettlementModal() {
   if (phase !== 'SETTLEMENT' || !r) return null;
   const ok = r.tags.length === 0;
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-cream/70">
+    <div className="absolute inset-0 z-20 flex items-center justify-center rounded-[11px] bg-cream/75">
       <div key={r.orderId} className={`anim-pop panel w-[420px] px-5 py-4 ${ok ? '' : 'anim-shake'}`} role="status">
         <div className="flex items-center justify-between">
           <span className="text-[13px] font-bold text-ink-soft">
@@ -131,11 +131,11 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
           </div>
           <div className="mt-5 flex gap-2">
             {r.passed ? (
-              <button className="btn h-11 flex-1 text-[16px] text-white" style={{ background: 'var(--color-blue)' }} onClick={onNext}>
+              <button className="btn btn-primary h-11 flex-1 text-[16px]" onClick={onNext}>
                 다음 날 (Day {r.day + 1})
               </button>
             ) : (
-              <button className="btn h-11 flex-1 text-[16px] text-white" style={{ background: 'var(--color-blue)' }} onClick={onRetry}>
+              <button className="btn btn-primary h-11 flex-1 text-[16px]" onClick={onRetry}>
                 Day {r.day} 다시 도전
               </button>
             )}

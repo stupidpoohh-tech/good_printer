@@ -21,14 +21,14 @@ export function Header() {
   const urgent = remain < 20 && !closed;
 
   return (
-    <header className="flex h-[50px] items-center gap-3 border-b-[3px] border-ink bg-butter px-4 text-ink">
+    <header className="flex h-[50px] items-center gap-3 border-b-[3px] border-ink bg-paper px-4 text-ink">
       <div className="chip bg-paper text-[17px]">Day {day}</div>
 
       {/* 영업시간 / 타이머 */}
       <div className="flex items-center gap-2">
         <span className={`text-[20px] font-black tabular-nums ${urgent ? 'text-alert' : ''}`}>{closed ? '영업 종료' : formatClock(clock, dayLength)}</span>
         <div className="relative h-3 w-[120px] overflow-hidden rounded-full border-2 border-ink bg-paper" title="09:00 ~ 18:00">
-          <div className="h-full bg-sky" style={{ width: `${progress * 100}%` }} />
+          <div className="h-full bg-ink" style={{ width: `${progress * 100}%` }} />
         </div>
         <span className="text-[12px] text-ink-soft tabular-nums">{closed ? '' : `${Math.ceil(remain)}초`}</span>
       </div>

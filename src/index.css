@@ -23,14 +23,14 @@
 @theme {
   --font-sans: 'Freesentation', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
 
-  /* 파스텔·크림 베이스 */
-  --color-cream: #FFF6E5;
-  --color-paper: #FFFDF7;
-  --color-butter: #FFE3A3;
-  --color-peach: #FFD6C2;
-  --color-latte: #E9CFA8;
-  --color-ink: #3B2A20;
-  --color-ink-soft: #7A6555;
+  /* 1-bit 흑백 베이스 (목업 톤) */
+  --color-cream: #F3F3EF;
+  --color-paper: #FFFFFF;
+  --color-butter: #E9E9E4;
+  --color-peach: #EFEFEA;
+  --color-latte: #DCDCD6;
+  --color-ink: #111111;
+  --color-ink-soft: #666660;
 
   /* 회사 키컬러 (포인트 용도) */
   --color-mint: #00DC84;
@@ -46,7 +46,7 @@ html, body, #root {
   margin: 0;
 }
 body {
-  background: #2a1f18;
+  background: #1b1b1b;
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -56,41 +56,62 @@ body {
 
 @layer components {
   .panel {
+    position: relative;
     background: var(--color-paper);
     border: 3px solid var(--color-ink);
-    border-radius: 18px;
-    box-shadow: 0 4px 0 var(--color-ink);
+    border-radius: 14px;
+  }
+  /* 목업처럼 테두리를 끊고 들어가는 섹션 제목 */
+  .panel-title {
+    position: absolute;
+    top: -12px;
+    left: 14px;
+    z-index: 25;
+    padding: 0 6px;
+    background: var(--color-paper);
+    font-size: 15px;
+    font-weight: 900;
+    line-height: 20px;
+    letter-spacing: -0.01em;
   }
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 4px;
-    border: 3px solid var(--color-ink);
-    border-radius: 12px;
+    border: 2.5px solid var(--color-ink);
+    border-radius: 8px;
     background: var(--color-paper);
     font-weight: 700;
-    box-shadow: 0 3px 0 var(--color-ink);
-    transition: transform 60ms ease, box-shadow 60ms ease, background 120ms ease;
+    transition: transform 60ms ease, background 100ms ease, color 100ms ease;
     cursor: pointer;
   }
+  .btn:hover:not(:disabled) {
+    background: var(--color-butter);
+  }
   .btn:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 0 0 var(--color-ink);
+    transform: translateY(2px);
   }
   .btn:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
-  .btn-on {
-    background: var(--color-butter);
+  .btn-on,
+  .btn-on:hover:not(:disabled) {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .btn-primary,
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-ink);
+    color: var(--color-paper);
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    border: 2.5px solid var(--color-ink);
-    border-radius: 999px;
-    padding: 2px 12px;
+    border: 2px solid var(--color-ink);
+    border-radius: 7px;
+    padding: 1px 8px;
     font-weight: 700;
     background: var(--color-paper);
     white-space: nowrap;

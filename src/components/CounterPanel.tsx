@@ -2,7 +2,7 @@ import { useGame } from '../state/store';
 import { customerSprite } from '../data/orders';
 import { ASSETS } from '../data/assets';
 import { Sprite } from './Sprite';
-import { drawCustomer, drawTipJar, type Mood } from '../utils/fallbackArt';
+import { drawCounterFrontOnly, drawCounterScene, drawCustomer, drawTipJar, SCENE, type Mood } from '../utils/fallbackArt';
 import type { Order } from '../types';
 
 function moodOf(o: Order, settlementTags: string[] | null): Mood {
@@ -13,13 +13,11 @@ function moodOf(o: Order, settlementTags: string[] | null): Mood {
   return 'angry';
 }
 
-const TAG_STYLE: Record<string, string> = {
-  양면: 'bg-[#D6F2FF]',
-  컬러: 'bg-[#FFD6E0]',
-  A3: 'bg-[#E7DBFF]',
-  특수용지: 'bg-[#E7DBFF]',
-  스테이플: 'bg-[#C9F2DD]',
-};
+/** 패널 높이(main 670 − 상하 여백) */
+const PANEL_H = 646;
+/** 고객 스프라이트 표시 크기·위치: 하단이 카운터 상판 선에 닿도록 */
+const CUSTOMER = { w: 200, h: 242, cx: 285 };
+const TIP_JAR = { left: 356, top: 343, w: 62, h: 84 };
 
 export function CounterPanel() {
   const active = useGame((g) => g.active);
@@ -42,74 +40,114 @@ export function CounterPanel() {
       : active.speech
     : closed
       ? '오늘 영업은 끝났습니다.'
-      : '…';
+      : null;
 
   return (
-    <section className="relative flex h-full w-[384px] flex-col" aria-label="카운터·주문 영역">
-      {/* 대기열 */}
-      <div className="flex h-[54px] items-center gap-2 px-3">
-        <span className="chip bg-paper text-[13px]">대기열</span>
-        {queue.map((o) => (
-          <div key={o.id} className="anim-walkin relative flex flex-col items-center" title={`${o.customer.name} (${o.customer.role})`}>
-            <Sprite src={customerSprite(o.customer.id)} width={36} height={44} draw={drawCustomer(o.customer.palette, o.patience / o.patienceMax < 0.35 ? 'worried' : 'neutral')} drawKey={`${o.customer.id}-${o.patience / o.patienceMax < 0.35}`} alt={o.customer.name} />
-            <div className="mt-[1px] h-[4px] w-[30px] overflow-hidden rounded-full bg-ink/20">
-              <div className="h-full bg-mint" style={{ width: `${(o.patience / o.patienceMax) * 100}%`, background: o.patience / o.patienceMax < 0.35 ? 'var(--color-alert)' : undefined }} />
+    <section className="relative w-[428px] shrink-0 overflow-hidden rounded-[14px] bg-paper" style={{ height: PANEL_H }} aria-label="카운터·주문 영역">
+      {/* 1. 배경 씬 */}
+      <div className="absolute left-0 top-0">
+        <Sprite src={ASSETS.sceneCounter} width={SCENE.width} height={SCENE.height} draw={drawCounterScene} alt="" />
+      </div>
+
+      {/* 2. 고객 (카운터 뒤) */}
+      {active ? (
+        <div
+          key={active.id}
+          className={`anim-walkin absolute ${mood === 'angry' && showResult ? 'anim-shake' : ''}`}
+          style={{ left: CUSTOMER.cx - CUSTOMER.w / 2, top: SCENE.counterLineY + 2 - CUSTOMER.h }}
+        >
+          <div className={mood === 'angry' && !showResult ? 'anim-shake' : ''}>
+            <Sprite src={customerSprite(active.customer.id)} width={CUSTOMER.w} height={CUSTOMER.h} draw={drawCustomer(active.customer.palette, mood)} drawKey={`${active.customer.id}-${mood}`} alt={active.customer.name} />
+          </div>
+          {mood !== 'neutral' && (
+            <div className="anim-pop absolute right-2 top-10 rounded-full border-[2.5px] border-ink bg-paper px-2 text-[18px] font-black leading-[26px]">
+              {mood === 'happy' ? '♪' : mood === 'worried' ? '…' : '!!'}
             </div>
-          </div>
-        ))}
-        {queue.length === 0 && <span className="text-[13px] text-ink-soft">비어 있음</span>}
-      </div>
-
-      {/* 말풍선 */}
-      <div className="relative mx-4 mt-1 min-h-[96px]">
-        {(active || closed) && (
-          <div key={`${active?.id}-${showResult ? 'r' : 'o'}`} className="anim-pop panel relative px-4 py-3 text-[18px] font-bold leading-snug">
-            {active && <div className="mb-1 text-[12px] font-bold text-ink-soft">{active.customer.name} · {active.customer.role}</div>}
-            {bubble}
-            <div className="absolute -bottom-[13px] left-[150px] h-0 w-0 border-x-[11px] border-t-[13px] border-x-transparent border-t-ink" />
-            <div className="absolute -bottom-[8px] left-[153px] h-0 w-0 border-x-[8px] border-t-[9px] border-x-transparent border-t-paper" />
-          </div>
-        )}
-      </div>
-
-      {/* 고객 */}
-      <div className="relative mt-3 flex h-[230px] items-end justify-center">
-        {active ? (
-          <div key={active.id} className={`anim-walkin ${mood === 'angry' && showResult ? 'anim-shake' : 'anim-bob'}`}>
-            <Sprite src={customerSprite(active.customer.id)} width={190} height={230} draw={drawCustomer(active.customer.palette, mood)} drawKey={`${active.customer.id}-${mood}`} alt={active.customer.name} />
-          </div>
-        ) : (
-          <div className="mb-16 text-[15px] font-bold text-ink-soft">{closed ? 'CLOSED' : '다음 손님을 기다리는 중…'}</div>
-        )}
-      </div>
-
-      {/* 계산대 */}
-      <div className="relative z-10 -mt-2 flex-1 rounded-t-[22px] border-[3px] border-b-0 border-ink bg-latte px-3 pt-3 shadow-[inset_0_6px_0_#d8b88d]">
-        {/* 인내심 */}
-        {active && phase !== 'SETTLEMENT' && (
-          <div className="mb-2 flex items-center gap-2">
-            <span className="text-[12px] font-bold">인내심</span>
-            <div className="h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-paper">
-              <div className="h-full transition-[width] duration-200" style={{ width: `${patienceRatio * 100}%`, background: patienceRatio > 0.6 ? 'var(--color-mint)' : patienceRatio > 0.3 ? '#FFC24B' : 'var(--color-alert)' }} />
-            </div>
-          </div>
-        )}
-        <div className="flex gap-2">
-          {/* 주문 요약 태그 칩 */}
-          <div className="panel flex min-h-[112px] flex-1 flex-wrap content-start gap-[6px] p-2" aria-label="주문 요약">
-            <div className="w-full text-[11px] font-bold text-ink-soft">ORDER {active ? `#${String(active.id).padStart(3, '0')}` : ''}</div>
-            {active?.tags.map((t, i) => (
-              <span key={t} className={`chip text-[15px] ${i === 0 ? 'bg-butter text-[16px]' : TAG_STYLE[t] ?? ''}`}>
-                {t}
-              </span>
-            ))}
-          </div>
-          {/* 팁 jar */}
-          <div className="flex w-[84px] flex-col items-center">
-            <Sprite src={ASSETS.tipJar} width={80} height={96} draw={drawTipJar(tipCount)} drawKey={tipCount} alt="팁 병" />
-          </div>
+          )}
         </div>
+      ) : (
+        <div className="absolute w-full text-center text-[15px] font-bold text-ink-soft" style={{ top: SCENE.counterLineY - 120, left: 90, width: 300 }}>
+          {closed ? 'CLOSED' : '다음 손님을 기다리는 중…'}
+        </div>
+      )}
+
+      {/* 3. 카운터 앞면 전경 */}
+      <div className="absolute left-0" style={{ top: SCENE.counterLineY - 1 }}>
+        <Sprite src={ASSETS.counterFront} width={SCENE.width} height={SCENE.height - SCENE.counterLineY + 1} draw={drawCounterFrontOnly} alt="" />
       </div>
+
+      {/* 4. 팁 jar (카운터 위) */}
+      <div className="absolute" style={{ left: TIP_JAR.left, top: TIP_JAR.top }} title={`팁 ${tipCount}회`}>
+        <Sprite src={ASSETS.tipJar} width={TIP_JAR.w} height={TIP_JAR.h} draw={drawTipJar(tipCount)} drawKey={tipCount} alt="팁 병" />
+        {tipCount > 0 && (
+          <span key={tipCount} className="anim-pop absolute -top-3 left-1/2 -translate-x-1/2 rounded-full border-2 border-ink bg-paper px-[6px] text-[11px] font-black tabular-nums">
+            ×{tipCount}
+          </span>
+        )}
+      </div>
+
+      {/* 5. 대기열 (벽 상단) */}
+      <div className="absolute left-3 top-3 flex h-[52px] items-center gap-2">
+        <span className="chip text-[12px]">대기열</span>
+        {queue.map((o) => {
+          const r = o.patience / o.patienceMax;
+          return (
+            <div key={o.id} className="anim-walkin relative flex flex-col items-center" title={`${o.customer.name} (${o.customer.role})`}>
+              <div className="h-[40px] w-[38px] overflow-hidden rounded-[8px] border-2 border-ink bg-paper">
+                <div className="-mt-[6px]">
+                  <Sprite src={customerSprite(o.customer.id)} width={38} height={46} draw={drawCustomer(o.customer.palette, r < 0.35 ? 'worried' : 'neutral')} drawKey={`${o.customer.id}-${r < 0.35}`} alt={o.customer.name} />
+                </div>
+              </div>
+              <div className="mt-[2px] h-[4px] w-[34px] overflow-hidden rounded-full bg-ink/15">
+                <div className="h-full" style={{ width: `${r * 100}%`, background: r < 0.35 ? 'var(--color-alert)' : 'var(--color-ink)' }} />
+              </div>
+            </div>
+          );
+        })}
+        {queue.length === 0 && <span className="text-[12px] text-ink-soft">비어 있음</span>}
+      </div>
+
+      {/* 6. 말풍선 + 요약 태그 칩 (목업과 같이 말풍선 안에 배치) */}
+      {bubble && (
+        <div key={`${active?.id}-${showResult ? 'r' : 'o'}`} className="anim-pop absolute left-3 right-3 top-[70px] rounded-[16px] border-[3px] border-ink bg-paper px-4 py-3">
+          {active && <div className="mb-1 text-[12px] font-bold text-ink-soft">{active.customer.name} · {active.customer.role}</div>}
+          <div className="text-[17px] font-black leading-snug">{bubble}</div>
+          {active && !showResult && (
+            <div className="mt-2 flex flex-wrap gap-[5px]" aria-label="주문 요약">
+              {active.tags.map((t, i) => (
+                <span key={t} className={`chip text-[13px] ${i === 0 ? 'bg-ink text-paper' : ''}`}>
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="absolute -bottom-[14px] h-0 w-0 border-x-[11px] border-t-[14px] border-x-transparent border-t-ink" style={{ left: CUSTOMER.cx - 12 - 12 }} />
+          <div className="absolute -bottom-[9px] h-0 w-0 border-x-[8px] border-t-[10px] border-x-transparent border-t-paper" style={{ left: CUSTOMER.cx - 12 - 9 }} />
+        </div>
+      )}
+
+      {/* 7. 카운터 앞면 정보: 주문 번호 · 인내심 */}
+      <div className="absolute left-4 right-4" style={{ top: SCENE.frontLines[1] + 14 }}>
+        <div className="flex items-center justify-between text-[12px] font-black">
+          <span>ORDER {active ? `#${String(active.id).padStart(3, '0')}` : '—'}</span>
+          {active && phase !== 'SETTLEMENT' && <span className="text-ink-soft">인내심</span>}
+        </div>
+        {active && phase !== 'SETTLEMENT' && (
+          <div className="mt-1 h-[14px] overflow-hidden rounded-full border-[2.5px] border-ink bg-paper">
+            <div
+              className="h-full transition-[width] duration-200"
+              style={{
+                width: `${patienceRatio * 100}%`,
+                background: patienceRatio > 0.3 ? 'var(--color-ink)' : 'var(--color-alert)',
+                backgroundImage: patienceRatio > 0.6 ? undefined : 'repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,0.35) 4px 8px)',
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 프레임 */}
+      <div className="pointer-events-none absolute inset-0 rounded-[14px] border-[3px] border-ink" />
     </section>
   );
 }

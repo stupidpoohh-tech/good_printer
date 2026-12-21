@@ -37,11 +37,11 @@ export function StapleGauge() {
           type="button"
           disabled={!active}
           onClick={() => dispatch({ type: 'STAPLE_HIT' })}
-          className="relative h-[34px] cursor-pointer overflow-hidden rounded-full border-[3px] border-ink bg-[#FFE1DA] disabled:cursor-default"
+          className="relative h-[34px] cursor-pointer overflow-hidden rounded-full border-[3px] border-ink bg-paper disabled:cursor-default"
           style={{ width: W }}
           aria-label="스테이플 게이지 타격"
         >
-          <div className="absolute inset-y-0 bg-butter" style={{ left: goodL, width: GOOD_HALF * 2 * W }} />
+          <div className="absolute inset-y-0 bg-latte" style={{ left: goodL, width: GOOD_HALF * 2 * W }} />
           <div className="absolute inset-y-0 bg-mint" style={{ left: perfL, width: PERFECT_HALF * 2 * W }} />
           {active && <div className="absolute inset-y-[-2px] w-[6px] -translate-x-1/2 rounded-full border-2 border-paper bg-ink" style={{ left: pos * W }} />}
         </button>
@@ -52,7 +52,9 @@ export function StapleGauge() {
         </div>
       </div>
       <div className="relative flex w-[110px] flex-col items-center">
-        <Sprite src={ASSETS.stapler} width={100} height={64} draw={drawStapler(!active && !!lastResult)} drawKey={`${!active && !!lastResult}`} alt="스테이플러" />
+        <div className="origin-bottom transition-transform duration-100" style={{ transform: !active && lastResult ? 'scaleY(0.86)' : undefined }}>
+          <Sprite src={ASSETS.stapler} width={100} height={64} draw={drawStapler(!active && !!lastResult)} drawKey={`${!active && !!lastResult}`} alt="스테이플러" />
+        </div>
         {judgeText && (
           <div
             key={`${judgeText}-${staple?.misses ?? 0}`}
