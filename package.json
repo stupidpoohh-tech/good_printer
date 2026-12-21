@@ -1,0 +1,32 @@
+{
+  "name": "good-printer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "굿프린터, 그레잇프린터 — 2D 캐주얼 오피스 복합기 시뮬레이션 웹게임",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.worker.json",
+    "test": "vitest run",
+    "deploy": "npm run build && npx wrangler pages deploy dist",
+    "deploy:api": "npx wrangler deploy -c workers/wrangler.toml"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

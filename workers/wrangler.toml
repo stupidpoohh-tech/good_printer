@@ -1,0 +1,13 @@
+# 선택: 일일 랭킹·공유 코드 API Worker
+# 배포: npm run deploy:api   (사전: npx wrangler kv namespace create GP_KV → id 기입)
+name = "good-printer-api"
+main = "leaderboard.ts"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "GP_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+# 예: "https://good-printer.pages.dev,http://localhost:5173"
+ALLOWED_ORIGINS = ""

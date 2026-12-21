@@ -1,0 +1,9 @@
+# Cloudflare Pages 프로젝트 설정 (프론트엔드)
+# GitHub 연동 배포: Pages 대시보드에서 빌드 명령 `npm run build`, 출력 디렉터리 `dist`
+# CLI 배포:         npm run deploy  (= vite build && wrangler pages deploy dist)
+name = "good-printer"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+
+# API Worker(workers/wrangler.toml)를 붙일 경우, Pages 환경 변수에 VITE_API_BASE 를 지정하세요.
+# [vars] 는 런타임(Functions) 변수이므로 Vite 빌드 타임 변수(VITE_*)는 대시보드 Build 환경 변수로 설정해야 합니다.

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+/* 회사 서체 Freesentation: public/fonts/ 에 woff2 파일을 넣으면 적용됩니다(없으면 시스템 서체로 폴백). */
+@font-face {
+  font-family: 'Freesentation';
+  src: local('Freesentation Regular'), local('Freesentation-4Regular'), url('/fonts/Freesentation-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Freesentation';
+  src: local('Freesentation Bold'), local('Freesentation-7Bold'), url('/fonts/Freesentation-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Freesentation';
+  src: local('Freesentation Black'), local('Freesentation-9Black'), url('/fonts/Freesentation-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: 'Freesentation', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+
+  /* 파스텔·크림 베이스 */
+  --color-cream: #FFF6E5;
+  --color-paper: #FFFDF7;
+  --color-butter: #FFE3A3;
+  --color-peach: #FFD6C2;
+  --color-latte: #E9CFA8;
+  --color-ink: #3B2A20;
+  --color-ink-soft: #7A6555;
+
+  /* 회사 키컬러 (포인트 용도) */
+  --color-mint: #00DC84;
+  --color-sky: #00B7FF;
+  --color-night: #000A14;
+  --color-blue: #2870FF;
+  --color-violet: #6F36FF;
+  --color-alert: #FF5A5A;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: #2a1f18;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+@layer components {
+  .panel {
+    background: var(--color-paper);
+    border: 3px solid var(--color-ink);
+    border-radius: 18px;
+    box-shadow: 0 4px 0 var(--color-ink);
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 3px solid var(--color-ink);
+    border-radius: 12px;
+    background: var(--color-paper);
+    font-weight: 700;
+    box-shadow: 0 3px 0 var(--color-ink);
+    transition: transform 60ms ease, box-shadow 60ms ease, background 120ms ease;
+    cursor: pointer;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-on {
+    background: var(--color-butter);
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    border: 2.5px solid var(--color-ink);
+    border-radius: 999px;
+    padding: 2px 12px;
+    font-weight: 700;
+    background: var(--color-paper);
+    white-space: nowrap;
+  }
+  .kbd {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 4px;
+    border: 1.5px solid var(--color-ink-soft);
+    border-bottom-width: 3px;
+    border-radius: 5px;
+    font-size: 11px;
+    line-height: 15px;
+    text-align: center;
+    color: var(--color-ink-soft);
+    background: #fff;
+  }
+}
+
+@keyframes eject {
+  from { transform: translateY(-46px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+@keyframes walkin {
+  from { transform: translateX(-60px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.anim-eject { animation: eject 260ms ease-out both; }
+.anim-pop { animation: pop 280ms ease-out both; }
+.anim-bob { animation: bob 1.6s ease-in-out infinite; }
+.anim-shake { animation: shake 220ms ease-in-out 2; }
+.anim-walkin { animation: walkin 380ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-eject, .anim-pop, .anim-bob, .anim-shake, .anim-walkin { animation: none; }
+}
