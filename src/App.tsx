@@ -50,6 +50,7 @@ function HelpModal() {
           <li>인쇄 중(스풀링)에도 다음 손님 설정을 미리 준비할 수 있습니다.</li>
           <li>스테이플: 첫 MISS는 무료 재시도, 이후 MISS마다 감점, 3회 MISS면 타점 이탈.</li>
           <li>비슷한 함정 양식(구양식·영문·메모)에 주의하세요.</li>
+          <li>주문과 맞게 뽑았는지는 출력이 끝난 뒤 인쇄 검수판에 결과로 나옵니다.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
           닫기 (Esc)

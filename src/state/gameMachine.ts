@@ -88,6 +88,14 @@ export interface DayResult {
   stats: DayStats;
 }
 
+/** 출력이 끝난 뒤 검수판에 보여줄 결과 (주문 vs 실제 출력) */
+export interface ResultView {
+  order: Order;
+  /** 손님 이탈이면 null */
+  job: PrintSettings | null;
+  result: SettlementResult;
+}
+
 export interface GameState {
   phase: Phase;
   paused: boolean;
@@ -113,6 +121,7 @@ export interface GameState {
   staple: StapleState | null;
   settlement: SettlementResult | null;
   settlementTimer: number;
+  resultView: ResultView | null;
   stats: DayStats;
   log: SettlementResult[];
   dayResult: DayResult | null;
@@ -167,6 +176,7 @@ export function createInitialState(): GameState {
     staple: null,
     settlement: null,
     settlementTimer: 0,
+    resultView: null,
     stats: emptyStats(),
     log: [],
     dayResult: null,
@@ -222,6 +232,7 @@ function settle(s: GameState, staple: StapleOutcome | null): GameState {
     stats,
     settlement: result,
     settlementTimer: SETTLEMENT_DURATION,
+    resultView: { order: s.active, job: s.job, result },
     log: [...s.log, result],
     spool: null,
     staple: null,
@@ -237,6 +248,7 @@ function walkout(s: GameState): GameState {
     phase: 'SETTLEMENT',
     settlement: result,
     settlementTimer: SETTLEMENT_DURATION,
+    resultView: { order: s.active, job: null, result },
     log: [...s.log, result],
     stats: { ...s.stats, walkouts: s.stats.walkouts + 1 },
   };
@@ -264,7 +276,9 @@ function updateSettings(s: GameState, patch: Partial<PrintSettings>): GameState 
   const settings = { ...s.settings, ...patch };
   settings.copies = Math.max(1, Math.min(MAX_COPIES, settings.copies));
   const phase = s.phase === 'ORDER_ACTIVE' && s.active ? 'CONFIGURING' : s.phase;
-  return pushFx({ ...s, settings, phase }, 'click');
+  // 정산 표시가 끝난 뒤 다음 주문 설정을 시작하면 직전 결과를 내림
+  const resultView = s.phase === 'ORDER_ACTIVE' || s.phase === 'CONFIGURING' ? null : s.resultView;
+  return pushFx({ ...s, settings, phase, resultView }, 'click');
 }
 
 // ── TICK ───────────────────────────────────────────────────────
@@ -415,6 +429,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ...state,
           phase: 'SPOOLING',
           job: { ...state.settings },
+          resultView: null,
           // 기본값 복귀: 스풀링 동안 다음 손님 설정을 미리 준비할 수 있음(병렬)
           settings: { ...DEFAULT_SETTINGS },
           toner,
@@ -463,13 +478,6 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     default:
       return state;
   }
-}
-
-/** UI 표시용: 검수판 체크리스트의 대상 주문 (스풀링 중엔 다음 손님 미리보기) */
-export function checklistTarget(s: GameState): { order: Order | null; isPreview: boolean } {
-  if ((s.phase === 'ORDER_ACTIVE' || s.phase === 'CONFIGURING') && s.active) return { order: s.active, isPreview: false };
-  if (s.queue.length > 0) return { order: s.queue[0], isPreview: true };
-  return { order: null, isPreview: false };
 }
 
 export function formatClock(clock: number, dayLength: number): string {

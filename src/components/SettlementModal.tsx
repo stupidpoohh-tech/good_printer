@@ -4,50 +4,6 @@ import { useLayoutMode } from '../state/layout';
 import { formatWon } from '../utils/scoring';
 import { createShareCode, fetchLeaderboard, getNickname, saveDayResult, setNickname, type ScoreEntry } from '../utils/api';
 
-/** 주문 1건 정산 (1.5초 표시) */
-export function SettlementModal() {
-  const phase = useGame((g) => g.phase);
-  const r = useGame((g) => g.settlement);
-  if (phase !== 'SETTLEMENT' || !r) return null;
-  const ok = r.tags.length === 0;
-  return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center rounded-[11px] bg-cream/75">
-      <div key={r.orderId} className={`anim-pop panel w-[420px] px-5 py-4 ${ok ? '' : 'anim-shake'}`} role="status">
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] font-bold text-ink-soft">
-            정산 · {r.customerName}
-          </span>
-          <span className="rounded-full border-2 border-ink px-3 text-[15px] font-black" style={{ background: r.perfect ? 'var(--color-mint)' : ok ? 'var(--color-butter)' : '#FFB3B3' }}>
-            {r.walkout ? '손님 이탈' : r.perfect ? 'PERFECT!' : ok ? 'GOOD' : '오류'}
-          </span>
-        </div>
-        {r.tags.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-[6px]">
-            {r.tags.map((t) => (
-              <span key={t} className="chip border-alert bg-[#FFF0EE] text-[14px] text-alert">
-                {t}
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="mt-3 grid grid-cols-4 gap-2 text-center">
-          {[
-            ['매출', r.revenue, ''],
-            ['팁', r.tip, 'text-[#00A866]'],
-            ['오류 비용', -r.cost, 'text-alert'],
-            ['합계', r.net, 'font-black'],
-          ].map(([label, v, cls]) => (
-            <div key={label as string} className="rounded-[10px] bg-cream py-1">
-              <div className="text-[11px] font-bold text-ink-soft">{label}</div>
-              <div className={`text-[16px] font-bold tabular-nums ${cls}`}>{formatWon(v as number)}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const savedResults = new WeakSet<object>();
 
 /** 하루 마감 결과 */

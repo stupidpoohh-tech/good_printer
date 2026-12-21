@@ -1,11 +1,9 @@
-import { useShallow } from 'zustand/react/shallow';
 import { useGame, useGameStore } from '../state/store';
-import { checklistTarget, MAX_COPIES } from '../state/gameMachine';
+import { MAX_COPIES, type ResultView } from '../state/gameMachine';
 import { FORMS, getForm } from '../data/forms';
-import { buildChecklist, lackingToner, pagesOf, tonerUsage } from '../utils/scoring';
+import { buildMatchRows, formatWon, lackingToner, pagesOf, SETTING_LABELS, tonerUsage } from '../utils/scoring';
 import { MiniDoc } from './MiniDoc';
 import { StapleGauge } from './StapleGauge';
-import { SettlementModal } from './SettlementModal';
 import { Sprite } from './Sprite';
 import { useAsset } from '../utils/assetLoader';
 import { drawSheet } from '../utils/fallbackArt';
@@ -13,9 +11,9 @@ import { ASSETS } from '../data/assets';
 import type { Paper, TonerChannel } from '../types';
 import { useLayoutMode } from '../state/layout';
 
-function Seg<T extends string>({ value, options, onChange, hotkey, label }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; hotkey: string; label: string }) {
+function Seg<T extends string>({ value, options, onChange, hotkey, label, grow = false }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; hotkey: string; label: string; grow?: boolean }) {
   return (
-    <div className="flex flex-col gap-[3px]">
+    <div className={`flex flex-col gap-[3px] ${grow ? 'flex-1' : ''}`}>
       <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">
         {label} <span className="kbd">{hotkey}</span>
       </div>
@@ -25,7 +23,7 @@ function Seg<T extends string>({ value, options, onChange, hotkey, label }: { va
             key={o.v}
             type="button"
             onClick={() => onChange(o.v)}
-            className={`h-[34px] whitespace-nowrap px-[9px] text-[14px] font-bold transition-colors ${i > 0 ? 'border-l-[2px] border-ink' : ''} ${value === o.v ? 'bg-ink text-paper' : 'bg-paper text-ink-soft hover:bg-butter'}`}
+            className={`${grow ? 'h-[42px] flex-1 text-[16px]' : 'h-[34px] text-[14px]'} whitespace-nowrap px-[9px] font-bold transition-colors ${i > 0 ? 'border-l-[2px] border-ink' : ''} ${value === o.v ? 'bg-ink text-paper' : 'bg-paper text-ink-soft hover:bg-butter'}`}
             aria-pressed={value === o.v}
           >
             {o.label}
@@ -77,40 +75,73 @@ function SettingsStrip() {
   const canPrint = (phase === 'ORDER_ACTIVE' || phase === 'CONFIGURING') && hasActive && !!s.formId;
   const mobile = useLayoutMode() === 'mobile';
 
-  return (
-    <div className={`panel flex items-end gap-3 px-3 pb-3 pt-3 ${mobile ? 'flex-wrap gap-y-3' : ''}`}>
-      <span className="panel-title">복합기 설정</span>
-      <Seg label="색상" hotkey="Q" value={s.color} options={[{ v: 'mono', label: '흑백' }, { v: 'color', label: '컬러' }]} onChange={(color) => dispatch({ type: 'SET_COLOR', color })} />
-      <Seg label="면" hotkey="W" value={s.duplex} options={[{ v: 'simplex', label: '단면' }, { v: 'duplex', label: '양면' }]} onChange={(duplex) => dispatch({ type: 'SET_DUPLEX', duplex })} />
-      <Seg<Paper> label="용지" hotkey="E" value={s.paper} options={[{ v: 'A4', label: 'A4' }, { v: 'A3', label: 'A3' }, { v: 'special', label: '특수' }]} onChange={(paper) => dispatch({ type: 'SET_PAPER', paper })} />
-      <div className="flex flex-col gap-[3px]">
-        <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">
-          부수 <span className="kbd">−</span>
-          <span className="kbd">+</span>
+  const color = <Seg label="색상" hotkey="Q" grow={mobile} value={s.color} options={[{ v: 'mono', label: '흑백' }, { v: 'color', label: '컬러' }]} onChange={(c) => dispatch({ type: 'SET_COLOR', color: c })} />;
+  const duplex = <Seg label="면" hotkey="W" grow={mobile} value={s.duplex} options={[{ v: 'simplex', label: '단면' }, { v: 'duplex', label: '양면' }]} onChange={(d) => dispatch({ type: 'SET_DUPLEX', duplex: d })} />;
+  const paper = <Seg<Paper> label="용지" hotkey="E" grow={mobile} value={s.paper} options={[{ v: 'A4', label: 'A4' }, { v: 'A3', label: 'A3' }, { v: 'special', label: '특수' }]} onChange={(p) => dispatch({ type: 'SET_PAPER', paper: p })} />;
+  const btnH = mobile ? 'h-[42px]' : 'h-[34px]';
+  const copies = (
+    <div className="flex flex-col gap-[3px]">
+      <div className="flex items-center gap-1 text-[11px] font-bold text-ink-soft">
+        부수 <span className="kbd">−</span>
+        <span className="kbd">+</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <button type="button" className={`btn ${btnH} text-[18px] ${mobile ? 'w-[44px]' : 'w-[30px]'}`} onClick={() => dispatch({ type: 'ADJUST_COPIES', delta: -1 })} disabled={s.copies <= 1} aria-label="부수 감소">
+          −
+        </button>
+        <div className="w-[34px] text-center text-[22px] font-black tabular-nums">{s.copies}</div>
+        <button type="button" className={`btn ${btnH} text-[18px] ${mobile ? 'w-[44px]' : 'w-[30px]'}`} onClick={() => dispatch({ type: 'ADJUST_COPIES', delta: 1 })} disabled={s.copies >= MAX_COPIES} aria-label="부수 증가">
+          +
+        </button>
+      </div>
+    </div>
+  );
+  const reset = (
+    <button type="button" className={`btn ${btnH} whitespace-nowrap px-2 text-[12px] text-ink-soft`} onClick={() => dispatch({ type: 'RESET_SETTINGS' })} title="기본값으로 (R)">
+      ↺ 초기화
+    </button>
+  );
+  const print = (
+    <button
+      type="button"
+      onClick={() => dispatch({ type: 'PRINT' })}
+      className={`btn ml-auto h-[52px] flex-col gap-0 text-[17px] ${mobile ? 'w-[190px]' : 'w-[118px]'} ${canPrint ? 'btn-primary' : ''}`}
+      aria-disabled={!canPrint}
+    >
+      {phase === 'SPOOLING' ? '인쇄 중…' : '인쇄 시작'}
+      <span className={`hint-key text-[10px] font-bold ${canPrint ? 'text-white/80' : 'text-ink-soft'}`}>Enter</span>
+    </button>
+  );
+
+  if (mobile) {
+    // 2단: 1행 색상·면·용지 / 2행 부수·초기화·토너·인쇄
+    return (
+      <div className="panel flex flex-col gap-3 px-3 pb-3 pt-3">
+        <span className="panel-title">복합기 설정</span>
+        <div className="flex items-end gap-3">
+          {color}
+          {duplex}
+          {paper}
         </div>
-        <div className="flex items-center gap-1">
-          <button type="button" className={`btn h-[34px] text-[18px] ${mobile ? 'w-[40px]' : 'w-[30px]'}`} onClick={() => dispatch({ type: 'ADJUST_COPIES', delta: -1 })} disabled={s.copies <= 1} aria-label="부수 감소">
-            −
-          </button>
-          <div className="w-[34px] text-center text-[22px] font-black tabular-nums">{s.copies}</div>
-          <button type="button" className={`btn h-[34px] text-[18px] ${mobile ? 'w-[40px]' : 'w-[30px]'}`} onClick={() => dispatch({ type: 'ADJUST_COPIES', delta: 1 })} disabled={s.copies >= MAX_COPIES} aria-label="부수 증가">
-            +
-          </button>
+        <div className="flex items-end gap-3">
+          {copies}
+          {reset}
+          <TonerGauge />
+          {print}
         </div>
       </div>
-      <button type="button" className="btn h-[34px] whitespace-nowrap px-2 text-[12px] text-ink-soft" onClick={() => dispatch({ type: 'RESET_SETTINGS' })} title="기본값으로 (R)">
-        ↺ 초기화
-      </button>
+    );
+  }
+  return (
+    <div className="panel flex items-end gap-3 px-3 pb-3 pt-3">
+      <span className="panel-title">복합기 설정</span>
+      {color}
+      {duplex}
+      {paper}
+      {copies}
+      {reset}
       <TonerGauge />
-      <button
-        type="button"
-        onClick={() => dispatch({ type: 'PRINT' })}
-        className={`btn ml-auto h-[52px] flex-col gap-0 text-[17px] ${mobile ? 'w-[200px]' : 'w-[118px]'} ${canPrint ? 'btn-primary' : ''}`}
-        aria-disabled={!canPrint}
-      >
-        {phase === 'SPOOLING' ? '인쇄 중…' : '인쇄 시작'}
-        <span className={`hint-key text-[10px] font-bold ${canPrint ? 'text-white/80' : 'text-ink-soft'}`}>Enter</span>
-      </button>
+      {print}
     </div>
   );
 }
@@ -124,11 +155,11 @@ function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
     <button
       type="button"
       onClick={() => dispatch({ type: 'SELECT_FORM', formId: form.id })}
-      className={`relative flex ${fill ? 'w-full py-[6px]' : 'w-[90px]'} flex-col items-center rounded-[8px] border-[2.5px] px-1 pb-1 pt-[5px] transition-transform ${selected ? '-translate-y-1 border-dashed border-ink bg-butter' : 'border-ink/25 bg-paper hover:-translate-y-[2px] hover:border-ink'}`}
+      className={`relative flex ${fill ? 'h-full min-h-0 w-full justify-center overflow-hidden' : 'w-[90px]'} flex-col items-center rounded-[8px] border-[2.5px] px-1 pb-1 pt-[5px] transition-transform ${selected ? '-translate-y-1 border-dashed border-ink bg-butter' : 'border-ink/25 bg-paper hover:-translate-y-[2px] hover:border-ink'}`}
       aria-pressed={selected}
     >
       <span className="kbd absolute left-1 top-1">{index + 1}</span>
-      {sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[76px] w-[54px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.45 : 0.3} />}
+      {sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[76px] w-[54px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.4 : 0.3} />}
       <span className={`mt-[3px] w-full whitespace-nowrap text-center font-bold leading-tight tracking-tight ${fill ? 'text-[13px]' : 'text-[11.5px]'}`}>{form.name}</span>
     </button>
   );
@@ -137,7 +168,7 @@ function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
 function FormTray() {
   const mobile = useLayoutMode() === 'mobile';
   return (
-    <div className={`panel px-3 pb-2 pt-4 ${mobile ? 'grid min-w-0 flex-1 grid-cols-4 content-center gap-2' : 'flex items-center justify-between'}`} aria-label="서식 선택 트레이">
+    <div className={`panel px-3 pb-2 pt-4 ${mobile ? 'grid min-h-[186px] flex-1 grid-cols-4 grid-rows-2 gap-2' : 'flex items-center justify-between'}`} aria-label="서식 선택 트레이">
       <span className="panel-title">서식 선택</span>
       {FORMS.map((_, i) => (
         <FormCard key={i} index={i} fill={mobile} />
@@ -146,84 +177,159 @@ function FormTray() {
   );
 }
 
-function InspectionBoard() {
+function PreviewDoc({ scale = 1 }: { scale?: number }) {
   const settings = useGame((g) => g.settings);
-  const target = useGame(useShallow(checklistTarget));
+  const form = settings.formId ? getForm(settings.formId) : null;
+  const sc = (settings.paper === 'A3' ? 1.15 : 1) * scale;
+  if (!form) {
+    return (
+      <div className="flex items-center justify-center rounded-[4px] border-2 border-dashed border-ink/40 text-center text-[13px] font-bold text-ink-soft" style={{ width: 120 * scale, height: 168 * scale }}>
+        서식을
+        <br />
+        골라 주세요
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      {settings.duplex === 'duplex' && <div className="absolute left-[10px] top-[-8px] opacity-70"><MiniDoc form={form} color={settings.color} scale={sc} /></div>}
+      {settings.copies > 1 && <div className="absolute left-[5px] top-[-4px]"><MiniDoc form={form} color={settings.color} scale={sc} /></div>}
+      <MiniDoc form={form} color={settings.color} scale={sc} className="relative" />
+    </div>
+  );
+}
+
+/** 현재 설정 요약 (판정 없이 값만 표시) */
+function CurrentSettings({ compact }: { compact: boolean }) {
+  const s = useGame((g) => g.settings);
+  const rows: [string, string][] = [
+    ['양식', s.formId ? getForm(s.formId).name : '미선택'],
+    ['색상', SETTING_LABELS.color[s.color]],
+    ['면', SETTING_LABELS.duplex[s.duplex]],
+    ['용지', SETTING_LABELS.paper[s.paper]],
+    ['부수', `${s.copies}부`],
+  ];
+  return (
+    <ul className={compact ? 'grid grid-cols-5 gap-2' : 'flex flex-col gap-[4px]'}>
+      {rows.map(([k, v]) => (
+        <li key={k} className={`flex items-center rounded-[8px] border-2 border-ink/20 bg-paper px-2 ${compact ? 'h-[46px] flex-col justify-center gap-0' : 'h-[30px] gap-3'}`}>
+          <span className={`font-bold text-ink-soft ${compact ? 'text-[11px]' : 'w-[34px] text-[13px]'}`}>{k}</span>
+          <span className={`truncate font-black ${compact ? 'max-w-full text-[14px]' : 'text-[16px]'}`}>{v}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 출력 결과: 주문 vs 출력 매칭 */
+function MatchResult({ view, compact }: { view: ResultView; compact: boolean }) {
+  const { order, job, result } = view;
+  const ok = result.tags.length === 0;
+  const badge = result.walkout ? '손님 이탈' : result.perfect ? 'PERFECT!' : ok ? '일치' : '불일치';
+  const rows = job ? buildMatchRows(order, job) : [];
+  const staple = order.staple ? result.staple : null;
+  return (
+    <div key={result.orderId} className={`anim-pop flex min-h-0 flex-1 flex-col ${ok ? '' : 'anim-shake'}`} role="status">
+      <div className="mb-[6px] flex items-center gap-2">
+        <span className="text-[12px] font-black text-ink-soft">출력 결과 · {result.customerName}</span>
+        <span className="ml-auto rounded-full border-2 border-ink px-3 text-[14px] font-black" style={{ background: result.perfect ? 'var(--color-mint)' : ok ? 'var(--color-butter)' : '#FFB3B3' }}>
+          {badge}
+        </span>
+      </div>
+      {result.walkout ? (
+        <div className="py-3 text-center text-[14px] font-bold text-alert">대기 초과로 손님이 떠났습니다</div>
+      ) : (
+        <ul className={compact ? 'grid grid-cols-2 gap-x-2 gap-y-[4px]' : 'flex flex-col gap-[4px]'}>
+          {rows.map((r) => (
+            <li key={r.key} className={`flex h-[27px] items-center gap-2 rounded-[8px] border-2 px-2 ${r.ok ? 'border-ink/20 bg-[#EFFFF6]' : 'border-alert/60 bg-[#FFF0EE]'}`}>
+              <span className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full border-2 border-ink text-[12px] font-black ${r.ok ? 'bg-mint' : 'bg-alert text-paper'}`}>{r.ok ? '✓' : '✕'}</span>
+              <span className="w-[30px] shrink-0 text-[12px] font-bold text-ink-soft">{r.label}</span>
+              <span className="truncate text-[14px] font-black">{r.want}</span>
+              {!r.ok && <span className="ml-auto shrink-0 truncate text-[12px] font-bold text-alert">출력 {r.got}</span>}
+            </li>
+          ))}
+          {staple && (
+            <li className={`flex h-[27px] items-center gap-2 rounded-[8px] border-2 px-2 ${staple.result === 'FAIL' ? 'border-alert/60 bg-[#FFF0EE]' : 'border-ink/20 bg-[#EFFFF6]'}`}>
+              <span className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full border-2 border-ink text-[12px] font-black ${staple.result === 'FAIL' ? 'bg-alert text-paper' : 'bg-mint'}`}>{staple.result === 'FAIL' ? '✕' : '✓'}</span>
+              <span className="w-[30px] shrink-0 text-[12px] font-bold text-ink-soft">제본</span>
+              <span className="truncate text-[14px] font-black">{staple.result === 'FAIL' ? '타점 이탈' : staple.result}</span>
+              {staple.misses > 0 && <span className="ml-auto shrink-0 text-[12px] font-bold text-ink-soft">MISS {staple.misses}</span>}
+            </li>
+          )}
+        </ul>
+      )}
+      {!compact && (
+        <div className="mt-auto flex items-center gap-3 pt-[6px] text-[13px] font-bold tabular-nums">
+          <span className="text-ink-soft">매출 <span className="text-ink">{formatWon(result.revenue)}</span></span>
+          <span className="text-ink-soft">팁 <span className="text-[#00A866]">{formatWon(result.tip)}</span></span>
+          <span className="text-ink-soft">오류 비용 <span className="text-alert">{formatWon(-result.cost)}</span></span>
+          <span className="ml-auto text-[16px] font-black">합계 {formatWon(result.net)}</span>
+        </div>
+      )}
+      {compact && <div className="mt-auto grid grid-cols-4 gap-2 pt-2 text-center">
+        {(
+          [
+            ['매출', result.revenue, ''],
+            ['팁', result.tip, 'text-[#00A866]'],
+            ['오류 비용', -result.cost, 'text-alert'],
+            ['합계', result.net, 'font-black'],
+          ] as const
+        ).map(([label, v, cls]) => (
+          <div key={label} className="rounded-[8px] bg-cream py-[2px]">
+            <div className="text-[10px] font-bold text-ink-soft">{label}</div>
+            <div className={`text-[14px] font-bold tabular-nums ${cls}`}>{formatWon(v)}</div>
+          </div>
+        ))}
+      </div>}
+    </div>
+  );
+}
+
+function InspectionBoard() {
   const phase = useGame((g) => g.phase);
   const notice = useGame((g) => g.notice);
-  const order = target.order;
-  const form = settings.formId ? getForm(settings.formId) : null;
-  const items = order ? buildChecklist(order, settings) : [];
-  const allOk = items.length > 0 && items.every((i) => i.ok);
-  const busy = phase === 'SPOOLING' || phase === 'STAPLING' || phase === 'SETTLEMENT';
+  const view = useGame((g) => g.resultView);
+  const hasActive = useGame((g) => !!g.active);
   const compact = useLayoutMode() === 'mobile';
+  const checking = phase === 'SPOOLING' || phase === 'STAPLING';
 
-  return (
-    <div className={`panel flex min-h-0 gap-4 pb-3 pt-4 ${compact ? 'w-[300px] shrink-0 px-3' : 'flex-1 px-4'}`} aria-label="인쇄 검수판">
-      <span className="panel-title">인쇄 검수판</span>
-      {/* 미리보기 */}
-      <div className={`flex w-[260px] flex-col items-center ${compact ? 'hidden' : ''}`}>
-        <div className="mb-1 self-start text-[12px] font-black text-ink-soft">미리보기</div>
-        <div className="relative flex flex-1 items-center justify-center">
-          {form ? (
-            <div className="relative">
-              {settings.duplex === 'duplex' && <div className="absolute left-[10px] top-[-8px] opacity-70"><MiniDoc form={form} color={settings.color} scale={settings.paper === 'A3' ? 1.15 : 1} /></div>}
-              {settings.copies > 1 && <div className="absolute left-[5px] top-[-4px]"><MiniDoc form={form} color={settings.color} scale={settings.paper === 'A3' ? 1.15 : 1} /></div>}
-              <MiniDoc form={form} color={settings.color} scale={settings.paper === 'A3' ? 1.15 : 1} className="relative" />
-              <div className="absolute -bottom-2 -right-6 flex flex-col items-end gap-1">
-                <span className="chip bg-paper text-[12px]">×{settings.copies}</span>
-                {settings.paper !== 'A4' && <span className="chip bg-[#E7DBFF] text-[12px]">{settings.paper === 'A3' ? 'A3' : '특수'}</span>}
-              </div>
-            </div>
-          ) : (
-            <div className="flex h-[168px] w-[120px] items-center justify-center rounded-[4px] border-2 border-dashed border-ink/40 text-center text-[13px] font-bold text-ink-soft">
-              서식을
-              <br />
-              골라 주세요
-            </div>
-          )}
-        </div>
+  let body;
+  if (view) body = <MatchResult view={view} compact={compact} />;
+  else if (checking)
+    body = (
+      <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
+        <div className="text-[16px] font-black">{phase === 'STAPLING' ? '스테이플 대기 중…' : '출력 중…'}</div>
+        <div className="text-[12px] font-bold text-ink-soft">출력이 끝나면 주문과 맞는지 결과가 나옵니다 · 그동안 다음 손님 설정을 준비할 수 있어요</div>
       </div>
-
-      {/* 체크리스트 */}
+    );
+  else
+    body = (
       <div className="flex flex-1 flex-col">
         <div className="mb-[6px] flex items-center gap-2">
-          <span className="text-[12px] font-black text-ink-soft">{compact && form ? <>선택: <span className="text-ink">{form.name}</span></> : '요구 조건 체크'}</span>
-          {target.isPreview && <span className="chip bg-[#D6F2FF] text-[11px]">다음 손님 미리 준비</span>}
-          {busy && !target.isPreview && <span className="chip text-[11px]">처리 중</span>}
+          <span className="text-[12px] font-black text-ink-soft">현재 설정</span>
+          <span className="text-[11px] font-bold text-ink-soft">{hasActive ? '· 맞는지 여부는 출력 후 공개' : '· 손님을 기다리는 중'}</span>
         </div>
-        {order ? (
-          <ul className="flex flex-col gap-[4px]">
-            {items.map((it) => (
-              <li key={it.key} className={`flex h-[27px] items-center gap-2 rounded-[8px] border-2 px-2 ${it.ok ? 'border-ink/20 bg-[#EFFFF6]' : 'border-alert/60 bg-[#FFF0EE]'}`}>
-                <span className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-ink text-[13px] font-black ${it.ok ? 'bg-mint' : 'bg-[#FFC24B]'}`}>{it.ok ? '✓' : '!'}</span>
-                <span className="w-[34px] text-[13px] font-bold text-ink-soft">{it.label}</span>
-                <span className="text-[16px] font-black">{it.want}</span>
-                {it.hint && !compact && <span className="ml-auto text-[12px] font-bold text-alert">{it.hint}</span>}
-                {it.hint && compact && it.key !== 'form' && <span className="ml-auto truncate text-[11px] font-bold text-alert">{it.hint}</span>}
-              </li>
-            ))}
-            {order.staple && (
-              <li className="flex h-[27px] items-center gap-2 rounded-[8px] border-2 border-ink/20 bg-butter px-2">
-                <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-ink bg-violet text-[12px] font-black text-white">S</span>
-                <span className="text-[13px] font-bold">{compact ? '스테이플 필요' : '출력 후 스테이플 타이밍 필요'}</span>
-              </li>
-            )}
-          </ul>
-        ) : (
-          <div className="mt-6 text-center text-[14px] font-bold text-ink-soft">{busy ? '출력 처리 중 · 다음 손님이 오면 미리 준비할 수 있어요' : '대기 중인 주문이 없습니다'}</div>
-        )}
-        {order && !target.isPreview && !busy && allOk && (
-          <div className="anim-pop mt-auto self-end rounded-full border-2 border-ink bg-mint px-3 py-[2px] text-[13px] font-black">준비 완료<span className="hint-key"> · Enter</span></div>
-        )}
+        <CurrentSettings compact={compact} />
       </div>
+    );
 
+  return (
+    <div className={`panel flex min-h-0 gap-4 pb-3 pt-4 ${compact ? 'h-[206px] shrink-0 px-3' : 'flex-1 px-4'}`} aria-label="인쇄 검수판">
+      <span className="panel-title">인쇄 검수판</span>
+      {!compact && (
+        <div className="flex w-[240px] shrink-0 flex-col items-center">
+          <div className="mb-1 self-start text-[12px] font-black text-ink-soft">미리보기</div>
+          <div className="flex flex-1 items-center justify-center">
+            <PreviewDoc />
+          </div>
+        </div>
+      )}
+      {body}
       {notice && (
         <div key={notice.text} className="anim-pop absolute left-1/2 top-2 z-30 max-w-[95%] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink bg-night px-4 py-1 text-[13px] font-bold text-paper">
           {notice.text}
         </div>
       )}
-      {!compact && <SettlementModal />}
     </div>
   );
 }
@@ -271,17 +377,14 @@ function OutputTray() {
   );
 }
 
-/** 모바일(세로): 목업처럼 설정 → [서식 선택 | 인쇄 검수판] → 배출구 순서 */
+/** 모바일(세로): 설정(2단) → 서식 선택(2단) → 인쇄 검수판(출력 후 결과) → 배출구 */
 export function MobileWorkspace() {
   return (
-    <section className="relative flex min-h-0 flex-1 flex-col gap-[18px] px-3 pb-3 pt-[18px]" aria-label="복합기 워크스페이스">
+    <section className="relative flex min-h-0 flex-1 flex-col gap-[15px] px-3 pb-[10px] pt-[16px]" aria-label="복합기 워크스페이스">
       <SettingsStrip />
-      <div className="flex min-h-0 flex-1 gap-3">
-        <FormTray />
-        <InspectionBoard />
-      </div>
+      <FormTray />
+      <InspectionBoard />
       <OutputTray />
-      <SettlementModal />
     </section>
   );
 }

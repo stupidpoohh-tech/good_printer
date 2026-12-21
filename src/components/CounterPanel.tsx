@@ -43,6 +43,7 @@ export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout 
 
   return (
     <section className={`relative shrink-0 overflow-hidden bg-paper ${L.rounded ? 'rounded-[14px]' : ''}`} style={{ width: L.width, height: L.panelHeight }} aria-label="카운터·주문 영역">
+      <div className="absolute inset-x-0" style={{ top: -L.offsetY, height: L.height }}>
       {/* 1. 배경 씬 */}
       <div className="absolute left-0 top-0">
         <Sprite src={L.scene} width={L.width} height={L.height} draw={makeCounterSceneDraw(L)} drawKey={L.scene} alt="" />
@@ -108,9 +109,9 @@ export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout 
 
       {/* 6. 말풍선 + 요약 태그 칩 (목업과 같이 말풍선 안에 배치) */}
       {bubble && (
-        <div key={`${active?.id}-${showResult ? 'r' : 'o'}`} className="anim-pop absolute z-10 rounded-[16px] border-[3px] border-ink bg-paper px-4 py-3" style={{ left: L.bubble.left, right: L.bubble.right, top: L.bubble.top }}>
-          {active && <div className="mb-1 text-[12px] font-bold text-ink-soft">{active.customer.name} · {active.customer.role}</div>}
-          <div className="text-[17px] font-black leading-snug">{bubble}</div>
+        <div key={`${active?.id}-${showResult ? 'r' : 'o'}`} className={`anim-pop absolute z-10 rounded-[16px] border-[3px] border-ink bg-paper px-4 ${L.bubbleName ? 'py-3' : 'py-2'}`} style={{ left: L.bubble.left, right: L.bubble.right, top: L.bubble.top }}>
+          {active && L.bubbleName && <div className="mb-1 text-[12px] font-bold text-ink-soft">{active.customer.name} · {active.customer.role}</div>}
+          <div className={`font-black leading-snug ${L.bubbleName ? 'text-[17px]' : 'text-[16px]'}`}>{bubble}</div>
           {active && !showResult && (
             <div className="mt-2 flex flex-wrap gap-[5px]" aria-label="주문 요약">
               {active.tags.map((t, i) => (
@@ -128,7 +129,10 @@ export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout 
       {/* 7. 카운터 앞면 정보: 주문 번호 · 인내심 */}
       <div className="absolute" style={{ left: L.info.left, top: L.info.top, width: L.info.width }}>
         <div className="flex items-center justify-between text-[12px] font-black">
-          <span>ORDER {active ? `#${String(active.id).padStart(3, '0')}` : '—'}</span>
+          <span>
+            ORDER {active ? `#${String(active.id).padStart(3, '0')}` : '—'}
+            {active && !L.bubbleName && <span className="ml-2 font-bold text-ink-soft">{active.customer.name} · {active.customer.role}</span>}
+          </span>
           {active && phase !== 'SETTLEMENT' && <span className="text-ink-soft">인내심</span>}
         </div>
         {active && phase !== 'SETTLEMENT' && (
@@ -143,6 +147,8 @@ export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout 
             />
           </div>
         )}
+      </div>
+
       </div>
 
       {/* 프레임 */}

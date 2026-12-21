@@ -6,8 +6,12 @@ export interface SceneLayout {
   /** 씬 이미지 표시 크기 */
   width: number;
   height: number;
-  /** 패널(컨테이너) 높이 — 이미지보다 작으면 아래가 잘림 */
+  /** 패널(컨테이너) 높이 — 이미지보다 작으면 잘림 */
   panelHeight: number;
+  /** 이미지 위쪽을 잘라낼 양(px). 모든 좌표는 이미지 기준 그대로 둠 */
+  offsetY: number;
+  /** 말풍선에 손님 이름 줄 표시 */
+  bubbleName: boolean;
   scene: string;
   front: string;
   /** 카운터 상판 앞선 y (고객 이미지 하단이 닿는 선) */
@@ -29,6 +33,8 @@ export const DESKTOP_SCENE: SceneLayout = {
   width: 428,
   height: 670,
   panelHeight: 646,
+  offsetY: 0,
+  bubbleName: true,
   scene: '/assets/scene_counter.png',
   front: '/assets/counter_front.png',
   counterLineY: 386,
@@ -45,7 +51,10 @@ export const DESKTOP_SCENE: SceneLayout = {
 export const MOBILE_SCENE: SceneLayout = {
   width: 720,
   height: 528,
-  panelHeight: 528,
+  // 벽 윗부분 44px · 바닥 아랫부분을 잘라 캐릭터 구획을 줄임 (44~470 표시)
+  panelHeight: 426,
+  offsetY: 44,
+  bubbleName: false,
   scene: '/assets/scene_counter_wide.png',
   front: '/assets/counter_front_wide.png',
   counterLineY: 306,
@@ -53,7 +62,7 @@ export const MOBILE_SCENE: SceneLayout = {
   counterRight: 397,
   customer: { w: 158, h: 191, cx: 248 },
   tipJar: { left: 318, top: 272, w: 50, h: 67 },
-  bubble: { left: 150, right: 24, top: 14 },
+  bubble: { left: 140, right: 16, top: 50 },
   queue: { left: 420, top: 372 },
   info: { left: 16, top: 372, width: 366 },
   rounded: false,

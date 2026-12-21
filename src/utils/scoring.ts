@@ -125,6 +125,32 @@ export function walkoutResult(order: Order): SettlementResult {
   };
 }
 
+const COLOR_LABEL = { mono: '흑백', color: '컬러' } as const;
+const DUPLEX_LABEL = { simplex: '단면', duplex: '양면' } as const;
+const PAPER_LABEL = { A4: 'A4', A3: 'A3', special: '특수' } as const;
+
+/** 출력 결과 매칭표: 주문 vs 실제 출력 (출력이 끝난 뒤 검수판에 표시) */
+export interface MatchRow {
+  key: string;
+  label: string;
+  want: string;
+  got: string;
+  ok: boolean;
+}
+
+export function buildMatchRows(order: Order, job: PrintSettings): MatchRow[] {
+  const got = job.formId ? getForm(job.formId).name : '미선택';
+  return [
+    { key: 'form', label: '양식', want: getForm(order.formId).name, got, ok: job.formId === order.formId },
+    { key: 'color', label: '색상', want: COLOR_LABEL[order.color], got: COLOR_LABEL[job.color], ok: job.color === order.color },
+    { key: 'duplex', label: '면', want: DUPLEX_LABEL[order.duplex], got: DUPLEX_LABEL[job.duplex], ok: job.duplex === order.duplex },
+    { key: 'paper', label: '용지', want: PAPER_LABEL[order.paper], got: PAPER_LABEL[job.paper], ok: job.paper === order.paper },
+    { key: 'copies', label: '부수', want: `${order.copies}부`, got: `${job.copies}부`, ok: job.copies === order.copies },
+  ];
+}
+
+export const SETTING_LABELS = { color: { mono: '흑백', color: '컬러' }, duplex: { simplex: '단면', duplex: '양면' }, paper: { A4: 'A4', A3: 'A3', special: '특수' } } as const;
+
 /** 요구 조건 체크리스트 (인쇄 검수판) */
 export interface CheckItem {
   key: string;
@@ -134,9 +160,6 @@ export interface CheckItem {
   hint?: string;
 }
 
-const COLOR_LABEL = { mono: '흑백', color: '컬러' } as const;
-const DUPLEX_LABEL = { simplex: '단면', duplex: '양면' } as const;
-const PAPER_LABEL = { A4: 'A4', A3: 'A3', special: '특수' } as const;
 
 export function buildChecklist(order: Order, s: PrintSettings): CheckItem[] {
   const want = getForm(order.formId).name;

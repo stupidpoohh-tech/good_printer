@@ -54,6 +54,19 @@ describe('상태 머신', () => {
     expect(s.job?.formId).toBe(s.active!.formId);
   });
 
+  it('결과는 다음 주문 설정을 시작하면 내려감', () => {
+    let s = configureFor(tickFor(started(), 1.2));
+    s = run(s, { type: 'PRINT' });
+    expect(s.resultView).toBeNull();
+    s = tickFor(s, 1.05);
+    if (s.phase === 'STAPLING') s = run(s, { type: 'STAPLE_HIT' }, { type: 'STAPLE_HIT' }, { type: 'STAPLE_HIT' });
+    expect(s.resultView).not.toBeNull();
+    s = tickFor(s, 1.6);
+    s = run(s, { type: 'TOGGLE_COLOR' });
+    expect(['SPOOLING', 'STAPLING', 'SETTLEMENT']).not.toContain(s.phase);
+    expect(s.resultView).toBeNull();
+  });
+
   it('서식 미선택 인쇄는 거부', () => {
     const s = run(tickFor(started(), 1.2), { type: 'PRINT' });
     expect(s.phase).toBe('ORDER_ACTIVE');
@@ -72,6 +85,9 @@ describe('상태 머신', () => {
     }
     expect(s.phase).toBe('SETTLEMENT');
     expect(s.settlement?.tags).toEqual([]);
+    // 출력이 끝난 뒤에만 매칭 결과가 생김
+    expect(s.resultView?.result.orderId).toBe(s.active!.id);
+    expect(s.resultView?.job?.formId).toBe(s.active!.formId);
     expect(s.revenue).toBeGreaterThan(0);
     s = tickFor(s, 1.6);
     expect(['ORDER_ACTIVE', 'CONFIGURING']).toContain(s.phase);
