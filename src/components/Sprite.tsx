@@ -6,7 +6,8 @@ interface Props {
   src?: string;
   width: number;
   height: number;
-  draw: DrawFn;
+  /** 이미지가 없을 때의 Canvas 폴백. 생략하면 빈 자리로 둡니다(대체 그림을 쓰지 않음). */
+  draw?: DrawFn;
   /** draw 함수의 입력이 바뀔 때 다시 그리기 위한 키 */
   drawKey?: string | number;
   alt?: string;
@@ -20,6 +21,7 @@ export function Sprite({ src, width, height, draw, drawKey, alt = '', className 
   if (src && status === 'loaded') {
     return <img src={src} alt={alt} width={width} height={height} draggable={false} className={className} style={{ width, height, objectFit: fit }} />;
   }
+  if (!draw) return <div aria-hidden className={className} style={{ width, height }} />;
   return <FallbackCanvas width={width} height={height} draw={draw} drawKey={drawKey} className={className} label={alt} />;
 }
 

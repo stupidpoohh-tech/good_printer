@@ -50,7 +50,7 @@ function HelpModal() {
           <li>인쇄 중(스풀링)에도 다음 손님 설정을 미리 준비할 수 있습니다.</li>
           <li>스테이플: 첫 MISS는 무료 재시도, 이후 MISS마다 감점, 3회 MISS면 타점 이탈.</li>
           <li>비슷한 함정 양식(구양식·영문·메모)에 주의하세요.</li>
-          <li>주문과 맞게 뽑았는지는 출력이 끝난 뒤 인쇄 검수판에 결과로 나옵니다.</li>
+          <li>주문과 맞게 뽑았는지는 출력이 끝난 뒤 서식 선택 위에 결과 카드로 잠시 나옵니다.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
           닫기 (Esc)
@@ -79,14 +79,14 @@ function PauseOverlay() {
   );
 }
 
-function TitleScreen() {
+function TitleScreen({ ready }: { ready: boolean }) {
   const dispatch = useGameStore((s) => s.dispatch);
   const setUi = useGameStore((s) => s.setUi);
   const [unlocked] = useState(getUnlockedDay);
   const [best] = useState(getBestByDay);
   const [day, setDay] = useState(unlocked);
   const dateKey = todayKey();
-  const start = () => dispatch({ type: 'START_DAY', day, dateKey });
+  const start = () => ready && dispatch({ type: 'START_DAY', day, dateKey });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -118,8 +118,14 @@ function TitleScreen() {
             ›
           </button>
         </div>
-        <button className="btn btn-primary mt-5 h-14 w-[260px] text-[20px]" onClick={start}>
-          영업 시작 <span className="hint-key text-[12px] text-white/80">Enter</span>
+        <button className="btn btn-primary mt-5 h-14 w-[260px] text-[20px]" onClick={start} disabled={!ready}>
+          {ready ? (
+            <>
+              영업 시작 <span className="hint-key text-[12px] text-white/80">Enter</span>
+            </>
+          ) : (
+            '불러오는 중…'
+          )}
         </button>
         <div className="mt-4 flex items-center gap-3 text-[12px] text-ink-soft">
           <span>오늘의 시드 {dateKey}</span>·<span>사운드는 음소거로 시작합니다</span>·
@@ -140,9 +146,11 @@ export function App() {
   const mobile = stage.mode === 'mobile';
   const phase = useGame((g) => g.phase);
   const actions = useDayEndActions();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    void preloadAssets(ALL_ASSETS);
+    // 인물은 도트 에셋만 쓰므로, 이미지가 준비된 뒤에 영업을 시작할 수 있게 함
+    preloadAssets(ALL_ASSETS).then(() => setReady(true));
   }, []);
 
   return (
@@ -170,7 +178,7 @@ export function App() {
               </main>
             </div>
           )}
-          {phase === 'TITLE' && <TitleScreen />}
+          {phase === 'TITLE' && <TitleScreen ready={ready} />}
           {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
           <PauseOverlay />
           <HelpModal />

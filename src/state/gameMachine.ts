@@ -19,6 +19,8 @@ import {
 // ── 상수 ───────────────────────────────────────────────────────
 export const DAY_LENGTH = 150; // 영업시간 09:00~18:00 을 실시간 150초로 압축
 export const SETTLEMENT_DURATION = 1.5;
+/** 출력 결과 카드 표시 시간(게임 시간 기준, 설정을 바꾸면 즉시 내려감) */
+export const RESULT_SHOW_SECONDS = 3;
 export const MAX_QUEUE = 4;
 export const QUEUE_PATIENCE_RATE = 0.5; // 줄 선 손님은 절반 속도로 인내심 감소
 export const MAX_COPIES = 20;
@@ -88,7 +90,7 @@ export interface DayResult {
   stats: DayStats;
 }
 
-/** 출력이 끝난 뒤 검수판에 보여줄 결과 (주문 vs 실제 출력) */
+/** 출력이 끝난 뒤 결과 카드에 보여줄 결과 (주문 vs 실제 출력) */
 export interface ResultView {
   order: Order;
   /** 손님 이탈이면 null */
@@ -122,6 +124,8 @@ export interface GameState {
   settlement: SettlementResult | null;
   settlementTimer: number;
   resultView: ResultView | null;
+  /** resultView 가 생긴 시점의 clock */
+  resultShownAt: number;
   stats: DayStats;
   log: SettlementResult[];
   dayResult: DayResult | null;
@@ -177,6 +181,7 @@ export function createInitialState(): GameState {
     settlement: null,
     settlementTimer: 0,
     resultView: null,
+    resultShownAt: 0,
     stats: emptyStats(),
     log: [],
     dayResult: null,
@@ -233,6 +238,7 @@ function settle(s: GameState, staple: StapleOutcome | null): GameState {
     settlement: result,
     settlementTimer: SETTLEMENT_DURATION,
     resultView: { order: s.active, job: s.job, result },
+    resultShownAt: s.clock,
     log: [...s.log, result],
     spool: null,
     staple: null,
@@ -249,6 +255,7 @@ function walkout(s: GameState): GameState {
     settlement: result,
     settlementTimer: SETTLEMENT_DURATION,
     resultView: { order: s.active, job: null, result },
+    resultShownAt: s.clock,
     log: [...s.log, result],
     stats: { ...s.stats, walkouts: s.stats.walkouts + 1 },
   };

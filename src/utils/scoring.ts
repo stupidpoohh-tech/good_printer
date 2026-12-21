@@ -129,7 +129,7 @@ const COLOR_LABEL = { mono: '흑백', color: '컬러' } as const;
 const DUPLEX_LABEL = { simplex: '단면', duplex: '양면' } as const;
 const PAPER_LABEL = { A4: 'A4', A3: 'A3', special: '특수' } as const;
 
-/** 출력 결과 매칭표: 주문 vs 실제 출력 (출력이 끝난 뒤 검수판에 표시) */
+/** 출력 결과 매칭표: 주문 vs 실제 출력 (출력이 끝난 뒤 결과 카드로 표시) */
 export interface MatchRow {
   key: string;
   label: string;
@@ -151,7 +151,7 @@ export function buildMatchRows(order: Order, job: PrintSettings): MatchRow[] {
 
 export const SETTING_LABELS = { color: { mono: '흑백', color: '컬러' }, duplex: { simplex: '단면', duplex: '양면' }, paper: { A4: 'A4', A3: 'A3', special: '특수' } } as const;
 
-/** 요구 조건 체크리스트 (인쇄 검수판) */
+/** 요구 조건 체크리스트 (테스트용) */
 export interface CheckItem {
   key: string;
   label: string;

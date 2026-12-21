@@ -137,10 +137,27 @@ body {
   .kbd, .hint-key { display: none !important; }
   .touch-only { display: inline; }
 }
+/* 화면 고정: 핀치·더블탭 확대, 스크롤·바운스, 길게 눌러 메뉴 방지 */
 html, body {
-  touch-action: manipulation;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   overscroll-behavior: none;
+}
+#root {
+  height: 100dvh;
+}
+/* iOS는 16px 미만 입력창에 포커스하면 자동 확대하므로 입력창은 16px 이상 */
+input, select, textarea {
+  font-size: 16px !important;
+}
+img {
+  -webkit-user-drag: none;
 }
 
 @keyframes eject {

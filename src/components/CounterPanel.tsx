@@ -2,7 +2,7 @@ import { useGame } from '../state/store';
 import { customerSprite } from '../data/orders';
 import { ASSETS } from '../data/assets';
 import { Sprite } from './Sprite';
-import { drawCustomer, drawTipJar, makeCounterFrontDraw, makeCounterSceneDraw, type Mood } from '../utils/fallbackArt';
+import { drawTipJar, makeCounterFrontDraw, makeCounterSceneDraw, type Mood } from '../utils/fallbackArt';
 import { DESKTOP_SCENE, type SceneLayout } from '../data/sceneLayouts';
 import type { Order } from '../types';
 
@@ -57,7 +57,7 @@ export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout 
           style={{ left: CUSTOMER.cx - CUSTOMER.w / 2, top: SCENE.counterLineY + 2 - CUSTOMER.h }}
         >
           <div className={mood === 'angry' && !showResult ? 'anim-shake' : ''}>
-            <Sprite src={customerSprite(active.customer.id)} width={CUSTOMER.w} height={CUSTOMER.h} draw={drawCustomer(active.customer.palette, mood)} drawKey={`${active.customer.id}-${mood}`} alt={active.customer.name} />
+            <Sprite src={customerSprite(active.customer.id)} width={CUSTOMER.w} height={CUSTOMER.h} alt={active.customer.name} />
           </div>
           {mood !== 'neutral' && (
             <div className="anim-pop absolute right-2 top-10 rounded-full border-[2.5px] border-ink bg-paper px-2 text-[18px] font-black leading-[26px]">
@@ -95,7 +95,7 @@ export function CounterPanel({ layout = DESKTOP_SCENE }: { layout?: SceneLayout 
             <div key={o.id} className="anim-walkin relative flex flex-col items-center" title={`${o.customer.name} (${o.customer.role})`}>
               <div className="h-[40px] w-[38px] overflow-hidden rounded-[8px] border-2 border-ink bg-paper">
                 <div className="-mt-[6px]">
-                  <Sprite src={customerSprite(o.customer.id)} width={38} height={46} draw={drawCustomer(o.customer.palette, r < 0.35 ? 'worried' : 'neutral')} drawKey={`${o.customer.id}-${r < 0.35}`} alt={o.customer.name} />
+                  <Sprite src={customerSprite(o.customer.id)} width={38} height={46} alt={o.customer.name} />
                 </div>
               </div>
               <div className="mt-[2px] h-[4px] w-[34px] overflow-hidden rounded-full bg-ink/15">

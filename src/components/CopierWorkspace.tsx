@@ -1,7 +1,7 @@
 import { useGame, useGameStore } from '../state/store';
-import { MAX_COPIES, type ResultView } from '../state/gameMachine';
+import { MAX_COPIES, RESULT_SHOW_SECONDS, type ResultView } from '../state/gameMachine';
 import { FORMS, getForm } from '../data/forms';
-import { buildMatchRows, formatWon, lackingToner, pagesOf, SETTING_LABELS, tonerUsage } from '../utils/scoring';
+import { buildMatchRows, formatWon, lackingToner, pagesOf, tonerUsage } from '../utils/scoring';
 import { MiniDoc } from './MiniDoc';
 import { StapleGauge } from './StapleGauge';
 import { Sprite } from './Sprite';
@@ -159,65 +159,20 @@ function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
       aria-pressed={selected}
     >
       <span className="kbd absolute left-1 top-1">{index + 1}</span>
-      {sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[76px] w-[54px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.4 : 0.3} />}
-      <span className={`mt-[3px] w-full whitespace-nowrap text-center font-bold leading-tight tracking-tight ${fill ? 'text-[13px]' : 'text-[11.5px]'}`}>{form.name}</span>
+      {sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[100px] w-[72px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.6 : 0.3} />}
+      <span className={`mt-[3px] w-full whitespace-nowrap text-center font-bold leading-tight tracking-tight ${fill ? 'mt-[6px] text-[15px]' : 'text-[11.5px]'}`}>{form.name}</span>
     </button>
   );
 }
 
 function FormTray() {
-  const mobile = useLayoutMode() === 'mobile';
   return (
-    <div className={`panel px-3 pb-2 pt-4 ${mobile ? 'grid min-h-[186px] flex-1 grid-cols-4 grid-rows-2 gap-2' : 'flex items-center justify-between'}`} aria-label="서식 선택 트레이">
+    <div className="panel grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-[10px] px-3 pb-3 pt-5" aria-label="서식 선택 트레이">
       <span className="panel-title">서식 선택</span>
       {FORMS.map((_, i) => (
-        <FormCard key={i} index={i} fill={mobile} />
+        <FormCard key={i} index={i} fill />
       ))}
     </div>
-  );
-}
-
-function PreviewDoc({ scale = 1 }: { scale?: number }) {
-  const settings = useGame((g) => g.settings);
-  const form = settings.formId ? getForm(settings.formId) : null;
-  const sc = (settings.paper === 'A3' ? 1.15 : 1) * scale;
-  if (!form) {
-    return (
-      <div className="flex items-center justify-center rounded-[4px] border-2 border-dashed border-ink/40 text-center text-[13px] font-bold text-ink-soft" style={{ width: 120 * scale, height: 168 * scale }}>
-        서식을
-        <br />
-        골라 주세요
-      </div>
-    );
-  }
-  return (
-    <div className="relative">
-      {settings.duplex === 'duplex' && <div className="absolute left-[10px] top-[-8px] opacity-70"><MiniDoc form={form} color={settings.color} scale={sc} /></div>}
-      {settings.copies > 1 && <div className="absolute left-[5px] top-[-4px]"><MiniDoc form={form} color={settings.color} scale={sc} /></div>}
-      <MiniDoc form={form} color={settings.color} scale={sc} className="relative" />
-    </div>
-  );
-}
-
-/** 현재 설정 요약 (판정 없이 값만 표시) */
-function CurrentSettings({ compact }: { compact: boolean }) {
-  const s = useGame((g) => g.settings);
-  const rows: [string, string][] = [
-    ['양식', s.formId ? getForm(s.formId).name : '미선택'],
-    ['색상', SETTING_LABELS.color[s.color]],
-    ['면', SETTING_LABELS.duplex[s.duplex]],
-    ['용지', SETTING_LABELS.paper[s.paper]],
-    ['부수', `${s.copies}부`],
-  ];
-  return (
-    <ul className={compact ? 'grid grid-cols-5 gap-2' : 'flex flex-col gap-[4px]'}>
-      {rows.map(([k, v]) => (
-        <li key={k} className={`flex items-center rounded-[8px] border-2 border-ink/20 bg-paper px-2 ${compact ? 'h-[46px] flex-col justify-center gap-0' : 'h-[30px] gap-3'}`}>
-          <span className={`font-bold text-ink-soft ${compact ? 'text-[11px]' : 'w-[34px] text-[13px]'}`}>{k}</span>
-          <span className={`truncate font-black ${compact ? 'max-w-full text-[14px]' : 'text-[16px]'}`}>{v}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -285,51 +240,37 @@ function MatchResult({ view, compact }: { view: ResultView; compact: boolean }) 
   );
 }
 
-function InspectionBoard() {
-  const phase = useGame((g) => g.phase);
-  const notice = useGame((g) => g.notice);
+/** 출력이 끝난 직후 잠깐 뜨는 결과 카드. 터치는 아래 서식 카드로 통과합니다. */
+function ResultOverlay() {
   const view = useGame((g) => g.resultView);
-  const hasActive = useGame((g) => !!g.active);
-  const compact = useLayoutMode() === 'mobile';
-  const checking = phase === 'SPOOLING' || phase === 'STAPLING';
-
-  let body;
-  if (view) body = <MatchResult view={view} compact={compact} />;
-  else if (checking)
-    body = (
-      <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
-        <div className="text-[16px] font-black">{phase === 'STAPLING' ? '스테이플 대기 중…' : '출력 중…'}</div>
-        <div className="text-[12px] font-bold text-ink-soft">출력이 끝나면 주문과 맞는지 결과가 나옵니다 · 그동안 다음 손님 설정을 준비할 수 있어요</div>
-      </div>
-    );
-  else
-    body = (
-      <div className="flex flex-1 flex-col">
-        <div className="mb-[6px] flex items-center gap-2">
-          <span className="text-[12px] font-black text-ink-soft">현재 설정</span>
-          <span className="text-[11px] font-bold text-ink-soft">{hasActive ? '· 맞는지 여부는 출력 후 공개' : '· 손님을 기다리는 중'}</span>
-        </div>
-        <CurrentSettings compact={compact} />
-      </div>
-    );
-
+  const visible = useGame((g) => !!g.resultView && g.clock - g.resultShownAt < RESULT_SHOW_SECONDS);
+  if (!view || !visible) return null;
   return (
-    <div className={`panel flex min-h-0 gap-4 pb-3 pt-4 ${compact ? 'h-[206px] shrink-0 px-3' : 'flex-1 px-4'}`} aria-label="인쇄 검수판">
-      <span className="panel-title">인쇄 검수판</span>
-      {!compact && (
-        <div className="flex w-[240px] shrink-0 flex-col items-center">
-          <div className="mb-1 self-start text-[12px] font-black text-ink-soft">미리보기</div>
-          <div className="flex flex-1 items-center justify-center">
-            <PreviewDoc />
-          </div>
-        </div>
-      )}
-      {body}
-      {notice && (
-        <div key={notice.text} className="anim-pop absolute left-1/2 top-2 z-30 max-w-[95%] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink bg-night px-4 py-1 text-[13px] font-bold text-paper">
-          {notice.text}
-        </div>
-      )}
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+      <div className="panel flex w-[600px] max-w-[96%] flex-col px-4 pb-3 pt-3 shadow-[0_8px_0_rgba(0,0,0,0.15)]">
+        <MatchResult view={view} compact />
+      </div>
+    </div>
+  );
+}
+
+function Notice() {
+  const notice = useGame((g) => g.notice);
+  if (!notice) return null;
+  return (
+    <div key={notice.text} className="anim-pop pointer-events-none absolute left-1/2 top-4 z-30 max-w-[95%] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-ink bg-night px-4 py-1 text-[13px] font-bold text-paper">
+      {notice.text}
+    </div>
+  );
+}
+
+/** 서식 선택 + 결과 카드·알림이 겹쳐 뜨는 영역 */
+function FormArea() {
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <FormTray />
+      <ResultOverlay />
+      <Notice />
     </div>
   );
 }
@@ -377,13 +318,12 @@ function OutputTray() {
   );
 }
 
-/** 모바일(세로): 설정(2단) → 서식 선택(2단) → 인쇄 검수판(출력 후 결과) → 배출구 */
+/** 모바일(세로): 설정(2단) → 서식 선택(2단) → 배출구. 결과는 출력 후 서식 영역 위에 잠깐 표시 */
 export function MobileWorkspace() {
   return (
     <section className="relative flex min-h-0 flex-1 flex-col gap-[15px] px-3 pb-[10px] pt-[16px]" aria-label="복합기 워크스페이스">
       <SettingsStrip />
-      <FormTray />
-      <InspectionBoard />
+      <FormArea />
       <OutputTray />
     </section>
   );
@@ -393,8 +333,7 @@ export function CopierWorkspace() {
   return (
     <section className="flex h-[646px] w-[806px] flex-col gap-[16px] pt-[4px]" aria-label="복합기 워크스페이스">
       <SettingsStrip />
-      <FormTray />
-      <InspectionBoard />
+      <FormArea />
       <OutputTray />
     </section>
   );
