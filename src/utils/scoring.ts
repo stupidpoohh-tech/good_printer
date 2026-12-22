@@ -11,6 +11,9 @@ export const STAPLE_MAX_MISSES = 3;
 /** 토너 한 통 주문 가격과 배송 시간(게임 초) */
 export const TONER_PRICE = 2000;
 export const TONER_DELIVERY = 14;
+/** 용지 한 묶음 주문 가격과 배송 시간 */
+export const PAPER_PRICE: PaperStock = { A4: 1000, A3: 1500, special: 2000 };
+export const PAPER_DELIVERY = 10;
 /** 급지대 용량(장). 대용량 급지함은 2.5배 */
 export const PAPER_CAPACITY: PaperStock = { A4: 60, A3: 30, special: 20 };
 export const BIG_TRAY_MULT = 2.5;

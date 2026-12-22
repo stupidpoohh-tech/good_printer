@@ -32,6 +32,8 @@ import {
   STAPLE_MAX_MISSES,
   TONER_DELIVERY,
   TONER_PRICE,
+  PAPER_DELIVERY,
+  PAPER_PRICE,
   tonerUsage,
   walkoutResult,
 } from '../utils/scoring';
@@ -51,6 +53,7 @@ export const HANDOFF_SECONDS = 2.6;
 /** 자동 피니셔가 대신 찍기까지의 시간 */
 export const FINISHER_DELAY = 1.6;
 export const TONER_STOCK_LIMIT = 3;
+export const SUPPLY_LIMIT = 3;
 export const URGENT_PATIENCE = 28;
 
 export const DEFAULT_SETTINGS: PrintSettings = {
@@ -155,11 +158,8 @@ export interface Handoff {
   line: string;
   until: number;
 }
-export interface Delivery {
-  id: number;
-  ch: TonerChannel;
-  eta: number;
-}
+/** 배송 중인 소모품: 토너 한 통 또는 용지 한 묶음 */
+export type Delivery = { id: number; eta: number } & ({ kind: 'toner'; ch: TonerChannel } | { kind: 'paper'; paper: Paper });
 
 export interface GameState {
   printing: Order | null;
@@ -198,6 +198,7 @@ export interface GameState {
   upgrades: Upgrades;
   toner: Toner;
   tonerStock: Toner;
+  paperStock: PaperStock;
   deliveries: Delivery[];
   deliveryCounter: number;
   paper: PaperStock;
@@ -243,6 +244,10 @@ export type GameAction =
   | { type: 'ORDER_TONER'; channel: TonerChannel }
   | { type: 'REPLACE_TONER'; channel: TonerChannel }
   | { type: 'REFILL_PAPER'; paper: Paper }
+  | { type: 'ORDER_PAPER'; paper: Paper }
+  | { type: 'PLACE_ORIGINAL' }
+  | { type: 'HINT'; text: string }
+  | { type: 'RETURN_ORIGINAL' }
   | { type: 'TOGGLE_PAUSE' }
   | { type: 'SET_PAUSED'; paused: boolean }
   | { type: 'QUIT_TO_TITLE' };
@@ -275,7 +280,7 @@ export function createInitialState(career: Career = defaultCareer()): GameState 
     glass: null,
     queue: [],
     active: null,
-    nextArrivalIn: 1,
+    nextArrivalIn: 1.5,
     orderCounter: 0,
     settings: { ...DEFAULT_SETTINGS },
     job: null,
@@ -283,6 +288,7 @@ export function createInitialState(career: Career = defaultCareer()): GameState 
     upgrades: { ...career.upgrades },
     toner: { ...career.toner },
     tonerStock: { ...career.tonerStock },
+    paperStock: { ...career.paperStock },
     deliveries: [],
     deliveryCounter: 0,
     paper: { ...career.paper },
@@ -304,8 +310,12 @@ export function createInitialState(career: Career = defaultCareer()): GameState 
 /** 하루를 마친 상태에서 다음 날로 이어갈 살림 */
 export function careerOf(s: GameState): Career {
   const tonerStock = { ...s.tonerStock };
-  for (const d of s.deliveries) tonerStock[d.ch] += 1;
-  return { wallet: s.wallet, upgrades: { ...s.upgrades }, toner: { ...s.toner }, tonerStock, paper: { ...s.paper } };
+  const paperStock = { ...s.paperStock };
+  for (const d of s.deliveries) {
+    if (d.kind === 'toner') tonerStock[d.ch] += 1;
+    else paperStock[d.paper] += 1;
+  }
+  return { wallet: s.wallet, upgrades: { ...s.upgrades }, toner: { ...s.toner }, tonerStock, paper: { ...s.paper }, paperStock };
 }
 
 // ── 헬퍼 ───────────────────────────────────────────────────────
@@ -328,8 +338,10 @@ export function isPlaying(s: GameState): boolean {
 const PAPER_NAME: Record<Paper, string> = { A4: 'A4', A3: 'A3', special: '특수' };
 export const paperName = (p: Paper) => PAPER_NAME[p];
 
-function arrivalInterval(rng: () => number, day: number): number {
-  return Math.max(3.6, 6 + rng() * 3.5 - (day - 1) * 0.38);
+/** 손님 간격: 하루 시작은 한산하고, 점심 전후로 붐빔 */
+function arrivalInterval(rng: () => number, day: number, id: number): number {
+  const warmup = id <= 2 ? 3 : id <= 5 ? 1.5 : 0;
+  return Math.max(5, 9 + rng() * 4 - (day - 1) * 0.5) + warmup;
 }
 
 /** id 로 대기·활성 주문을 찾아 고침 */
@@ -447,7 +459,8 @@ function finishDay(s: GameState): GameState {
     costs: s.costs,
     net,
     target: s.target,
-    passed: net >= s.target,
+    // 목표 금액 없이 하루를 마치면 다음 날이 열림
+    passed: true,
     stats: s.stats,
     wallet,
   };
@@ -492,12 +505,12 @@ function tick(state: GameState, rawDt: number): GameState {
       const id = s.orderCounter + 1;
       const [{ order, interval }, seed] = withRng(s.rngSeed, (rng) => ({
         order: generateOrder(rng, s.day, id),
-        interval: arrivalInterval(rng, s.day),
+        interval: arrivalInterval(rng, s.day, id),
       }));
       s.rngSeed = seed;
       s.orderCounter = id;
       // 손님은 무리 지어 오고, 그 뒤엔 한동안 조용함
-      s.nextArrivalIn = id === 1 ? 2.6 : id % 6 === 2 ? 3.2 : id % 6 === 3 ? interval + 2.5 : interval;
+      s.nextArrivalIn = id > 6 && id % 6 === 2 ? 4 : interval;
       if (s.queue.length < MAX_QUEUE) {
         if (id % 9 === 6) {
           order.urgent = true;
@@ -572,9 +585,14 @@ function tick(state: GameState, rawDt: number): GameState {
     }
     s.deliveries = left;
     if (arrived.length) {
-      const stock = { ...s.tonerStock };
-      for (const d of arrived) stock[d.ch] += 1;
-      s = pushFx(notice({ ...s, tonerStock: stock }, `${arrived.map((d) => d.ch.toUpperCase()).join('·')} 토너 도착! 교체할 수 있어요`), 'deliver');
+      const tonerStock = { ...s.tonerStock };
+      const paperStock = { ...s.paperStock };
+      for (const d of arrived) {
+        if (d.kind === 'toner') tonerStock[d.ch] += 1;
+        else paperStock[d.paper] += 1;
+      }
+      const names = arrived.map((d) => (d.kind === 'toner' ? d.ch.toUpperCase() + ' 토너' : paperName(d.paper) + ' 용지')).join('·');
+      s = pushFx(notice({ ...s, tonerStock, paperStock }, `${names} 도착! 복합기 앞에서 끌어다 넣으세요`), 'deliver');
     }
   }
   if (s.staple && s.pins) {
@@ -601,7 +619,7 @@ function tick(state: GameState, rawDt: number): GameState {
         fed += take;
       }
       if (fed < need) {
-        s = pushFx(notice({ ...s, fault: 'paper', spool: { ...sp, fed } }, `${paperName(job.paper)} 용지가 떨어졌어요! 급지대를 채워 주세요`), 'deny');
+        s = pushFx(notice({ ...s, fault: 'paper', spool: { ...sp, fed } }, `${paperName(job.paper)} 용지가 떨어졌어요! 용지 묶음을 급지대로 끌어 주세요`), 'deny');
       } else if (elapsed >= sp.duration) {
         const order: Order = { ...s.printing, original: s.printing.original ? 'out' : undefined };
         const work: Work = { order, job };
@@ -699,7 +717,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
     case 'FIX':
       if (state.fault !== action.fault) return state;
-      if (action.fault === 'paper') return deny(state, '급지대를 눌러 용지를 채워 주세요');
+      if (action.fault === 'paper') return deny(state, '용지 묶음을 급지대로 끌어다 넣어 주세요');
       return pushFx(notice({ ...state, fault: null }, '걸린 종이를 뺐어요 · 인쇄 재개'), 'refill');
     case 'RELOAD_PINS':
       return isPlaying(state) && state.pins === 0 ? pushFx({ ...state, pins: 5 }, 'refill') : state;
@@ -716,7 +734,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         if (!s.formId) return deny(state, '서식을 먼저 선택하세요');
       } else if (state.glass !== o.id) {
         if (state.glass !== null) return deny(state, `스캐너 위 원본은 #${state.glass} 것이에요`);
-        if (o.original === 'customer') return deny(state, '손님에게 원본을 먼저 받아 주세요');
+        if (o.original === 'customer') return deny(state, '손님 원본을 스캐너로 끌어다 올려 주세요');
         if (state.held === o.id) return deny(state, '원본을 스캐너에 올려 주세요');
         return deny(state, '이 주문은 원본이 없어요 · 인쇄 모드로 바꿔 주세요');
       }
@@ -777,12 +795,12 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'ORDER_TONER': {
       if (!isPlaying(state)) return state;
       const ch = action.channel;
-      const pending = state.deliveries.filter((d) => d.ch === ch).length;
+      const pending = state.deliveries.filter((d) => d.kind === 'toner' && d.ch === ch).length;
       if (state.tonerStock[ch] + pending >= TONER_STOCK_LIMIT) return deny(state, `${ch.toUpperCase()} 토너는 이미 넉넉해요`);
       const id = state.deliveryCounter + 1;
       return pushFx(
         notice(
-          { ...state, costs: state.costs + TONER_PRICE, deliveryCounter: id, deliveries: [...state.deliveries, { id, ch, eta: TONER_DELIVERY }] },
+          { ...state, costs: state.costs + TONER_PRICE, deliveryCounter: id, deliveries: [...state.deliveries, { id, kind: 'toner', ch, eta: TONER_DELIVERY }] },
           `${ch.toUpperCase()} 토너 주문 (-${TONER_PRICE.toLocaleString('ko-KR')}원) · ${TONER_DELIVERY}초 뒤 도착`,
         ),
         'order',
@@ -803,11 +821,44 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const p = action.paper;
       const cap = paperCapacity(p, state.upgrades.bigTray);
       if (state.paper[p] >= cap) return deny(state, `${paperName(p)} 급지대는 이미 가득해요`);
+      if (!state.paperStock[p]) return deny(state, `${paperName(p)} 용지 묶음이 없어요 · 먼저 주문하세요`);
       const fixed = state.fault === 'paper' && state.job?.paper === p;
       return pushFx(
-        notice({ ...state, paper: { ...state.paper, [p]: cap }, fault: fixed ? null : state.fault }, `${paperName(p)} 용지 ${cap}장 채움${fixed ? ' · 인쇄 재개' : ''}`),
+        notice(
+          { ...state, paper: { ...state.paper, [p]: cap }, paperStock: { ...state.paperStock, [p]: state.paperStock[p] - 1 }, fault: fixed ? null : state.fault },
+          `${paperName(p)} 용지 ${cap}장 채움${fixed ? ' · 인쇄 재개' : ''}`,
+        ),
         'paper',
       );
+    }
+    case 'ORDER_PAPER': {
+      if (!isPlaying(state)) return state;
+      const p = action.paper;
+      const pending = state.deliveries.filter((d) => d.kind === 'paper' && d.paper === p).length;
+      if (state.paperStock[p] + pending >= SUPPLY_LIMIT) return deny(state, `${paperName(p)} 용지는 이미 넉넉해요`);
+      const id = state.deliveryCounter + 1;
+      return pushFx(
+        notice(
+          { ...state, costs: state.costs + PAPER_PRICE[p], deliveryCounter: id, deliveries: [...state.deliveries, { id, kind: 'paper', paper: p, eta: PAPER_DELIVERY }] },
+          `${paperName(p)} 용지 주문 (-${PAPER_PRICE[p].toLocaleString('ko-KR')}원) · ${PAPER_DELIVERY}초 뒤 도착`,
+        ),
+        'order',
+      );
+    }
+    case 'HINT':
+      return isPlaying(state) ? deny(state, action.text) : state;
+    case 'PLACE_ORIGINAL': {
+      // 손님 원본을 끌어서 바로 스캐너 유리에 올림
+      const o = state.active;
+      if (!isPlaying(state) || !o || o.original !== 'customer') return state;
+      if (state.glass !== null) return deny(state, `스캐너에 #${state.glass} 원본이 있어요`);
+      return pushFx({ ...state, glass: o.id, held: null, active: { ...o, original: 'glass', greet: 0 } }, 'place');
+    }
+    case 'RETURN_ORIGINAL': {
+      // 작업 전 원본을 유리에서 꺼내 손님에게 돌려줌
+      const id = state.glass;
+      if (!isPlaying(state) || id === null || state.printing?.id === id) return state;
+      return pushFx(patchOrder({ ...state, glass: null }, id, { original: 'customer' }), 'receive');
     }
 
     case 'TOGGLE_PAUSE':

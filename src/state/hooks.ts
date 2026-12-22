@@ -95,7 +95,7 @@ export function useKeyboard() {
       if (k === 'g' || k === 'G' || k === 'ㅎ') {
         // 원본 받기 → 스캐너에 올리기 → 완성품 건네기 순으로 지금 할 수 있는 일
         if (game.held !== null) dispatch({ type: 'PLACE' });
-        else if (game.active?.original === 'customer') dispatch({ type: 'RECEIVE' });
+        else if (game.active?.original === 'customer') dispatch({ type: 'PLACE_ORIGINAL' });
         else if (game.ready.length) dispatch({ type: 'HANDOFF' });
         return;
       }

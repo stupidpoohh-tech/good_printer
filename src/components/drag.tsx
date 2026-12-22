@@ -1,0 +1,186 @@
+import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { create } from 'zustand';
+import { useGameStore } from '../state/store';
+import { paperName } from '../state/gameMachine';
+import type { Paper, TonerChannel } from '../types';
+
+/** 끌 수 있는 물건 */
+export type DragPayload =
+  | { kind: 'original' } // 손님이 내민 원본
+  | { kind: 'held' } // 손에 든 원본
+  | { kind: 'glass' } // 스캐너 위 원본
+  | { kind: 'doc'; id: number } // 완성품
+  | { kind: 'toner'; ch: TonerChannel }
+  | { kind: 'paper'; paper: Paper };
+
+/**
+ * 놓을 자리(data-drop 값)
+ * glass: 스캐너 유리 · customer: 카운터 손님 · toner-c 등: 토너 칸 · tray-A4 등: 급지대
+ */
+const keyOf = (p: DragPayload) => p.kind + ('id' in p ? p.id : 'ch' in p ? p.ch : 'paper' in p ? p.paper : '');
+
+function accepts(p: DragPayload, target: string): boolean {
+  switch (p.kind) {
+    case 'original':
+    case 'held':
+      return target === 'glass';
+    case 'glass':
+    case 'doc':
+      return target === 'customer';
+    case 'toner':
+      return target === 'toner-' + p.ch;
+    case 'paper':
+      return target === 'tray-' + p.paper;
+  }
+}
+
+function drop(p: DragPayload): void {
+  const dispatch = useGameStore.getState().dispatch;
+  switch (p.kind) {
+    case 'original':
+      return dispatch({ type: 'PLACE_ORIGINAL' });
+    case 'held':
+      return dispatch({ type: 'PLACE' });
+    case 'glass':
+      return dispatch({ type: 'RETURN_ORIGINAL' });
+    case 'doc':
+      return dispatch({ type: 'HANDOFF', id: p.id });
+    case 'toner':
+      return dispatch({ type: 'REPLACE_TONER', channel: p.ch });
+    case 'paper':
+      return dispatch({ type: 'REFILL_PAPER', paper: p.paper });
+  }
+}
+
+/** 비슷한 자리에 잘못 놓았을 때 알려 줌 */
+function miss(p: DragPayload, target: string) {
+  const dispatch = useGameStore.getState().dispatch;
+  if (p.kind === 'toner' && target.startsWith('toner-')) {
+    const c = p.ch.toUpperCase();
+    dispatch({ type: 'HINT', text: `${c} 토너는 ${c} 칸에 넣어 주세요` });
+  } else if (p.kind === 'paper' && target.startsWith('tray-')) {
+    const n = paperName(p.paper);
+    dispatch({ type: 'HINT', text: `${n} 용지는 ${n} 급지대에 넣어 주세요` });
+  }
+}
+
+interface DragState {
+  /** 지금 들고 있는 물건의 키 (원래 자리를 흐리게) */
+  lifted: string | null;
+  ghost: { node: React.ReactNode; x: number; y: number; w: number; h: number; back: boolean } | null;
+}
+const useDrag = create<DragState>(() => ({ lifted: null, ghost: null }));
+
+/** 무대(.stage)가 화면에 맞춰 늘고 줄어든 배율 */
+function stageScale(): number {
+  const el = document.querySelector('.stage') as HTMLElement | null;
+  if (!el || !el.offsetWidth) return 1;
+  return el.getBoundingClientRect().width / el.offsetWidth;
+}
+
+function targetAt(x: number, y: number): HTMLElement | null {
+  for (const el of document.elementsFromPoint(x, y)) {
+    const t = (el as HTMLElement).closest?.('[data-drop]') as HTMLElement | null;
+    if (t) return t;
+  }
+  return null;
+}
+
+/**
+ * 누르고 끌어서 놓는 물건. 클릭만으로는 아무 일도 없음.
+ * ghost 는 끄는 동안 손가락을 따라오는 모양(무대 px 크기 w×h).
+ */
+export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode, size: [number, number] = [64, 78]) {
+  const key = payload ? keyOf(payload) : '';
+  const lifted = useDrag((s) => s.lifted === key && !!key);
+  const live = useRef({ payload, ghost, size });
+  live.current = { payload, ghost, size };
+  const cleanup = useRef<() => void>(() => {});
+  useEffect(() => () => cleanup.current(), []);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!live.current.payload || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let started = false;
+    let hover: HTMLElement | null = null;
+    const p = live.current.payload;
+    const scale = stageScale();
+    const [w, h] = live.current.size.map((v) => v * scale);
+    const setHover = (t: HTMLElement | null) => {
+      if (hover === t) return;
+      hover?.classList.remove('drop-over', 'drop-wrong');
+      hover = t;
+      if (t) t.classList.add(accepts(p, t.dataset.drop!) ? 'drop-over' : 'drop-wrong');
+    };
+    const move = (ev: PointerEvent) => {
+      if (!started) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        started = true;
+        document.body.dataset.dragging = p.kind;
+        useDrag.setState({ lifted: keyOf(p) });
+      }
+      useDrag.setState({ ghost: { node: live.current.ghost, x: ev.clientX, y: ev.clientY, w, h, back: false } });
+      setHover(targetAt(ev.clientX, ev.clientY));
+    };
+    const end = (ev: PointerEvent) => {
+      cleanup.current();
+      if (!started) return;
+      const t = targetAt(ev.clientX, ev.clientY);
+      setHover(null);
+      delete document.body.dataset.dragging;
+      const ok = !!t && accepts(p, t.dataset.drop!);
+      if (ok) drop(p);
+      else if (t) miss(p, t.dataset.drop!);
+      if (ok) {
+        useDrag.setState({ lifted: null, ghost: null });
+      } else {
+        // 제자리로 돌아가는 모습
+        useDrag.setState((s) => ({ ghost: s.ghost && { ...s.ghost, x: sx, y: sy, back: true } }));
+        window.setTimeout(() => useDrag.setState({ lifted: null, ghost: null }), 190);
+      }
+    };
+    const cancel = () => {
+      cleanup.current();
+      setHover(null);
+      delete document.body.dataset.dragging;
+      useDrag.setState({ lifted: null, ghost: null });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', cancel);
+    cleanup.current = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', cancel);
+      cleanup.current = () => {};
+    };
+  };
+
+  return {
+    lifted,
+    bind: {
+      onPointerDown,
+      'data-drag': payload ? payload.kind : undefined,
+      onDragStart: (e: React.DragEvent) => e.preventDefault(),
+    },
+  };
+}
+
+/** 끌고 있는 물건을 손가락 위에 그림 */
+export function DragLayer() {
+  const ghost = useDrag((s) => s.ghost);
+  if (!ghost) return null;
+  return createPortal(
+    <div
+      className={'drag-ghost' + (ghost.back ? ' back' : '')}
+      style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h }}
+      aria-hidden="true"
+    >
+      {ghost.node}
+    </div>,
+    document.body,
+  );
+}

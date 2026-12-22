@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
-import { MAX_COPIES, READY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, formatClock, paperName } from '../state/gameMachine';
+import { MAX_COPIES, READY_LIMIT, SUPPLY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, formatClock, paperName } from '../state/gameMachine';
+import { DragLayer, useDraggable } from './drag';
 import { FORMS, MAIN_FORMS, getForm } from '../data/forms';
-import { GOOD_HALF, PERFECT_HALF, TONER_DELIVERY, TONER_PRICE, gaugePosition, lackingToner, paperCapacity, tonerUsage } from '../utils/scoring';
+import { GOOD_HALF, PAPER_DELIVERY, PAPER_PRICE, PERFECT_HALF, TONER_DELIVERY, TONER_PRICE, gaugePosition, lackingToner, paperCapacity, tonerUsage } from '../utils/scoring';
 import { formatWon } from '../utils/scoring';
 import type { JobKind, Order, Paper, TonerChannel } from '../types';
 
@@ -28,7 +29,6 @@ function TopLine() {
   const day = useGame((g) => g.day);
   const time = useGame((g) => formatClock(g.clock, g.dayLength));
   const closed = useGame((g) => g.closed);
-  const target = useGame((g) => g.target);
   const net = useGame((g) => g.revenue + g.tips - g.costs);
   const dispatch = useGameStore((s) => s.dispatch);
   const muted = useGameStore((s) => s.ui.muted);
@@ -43,7 +43,8 @@ function TopLine() {
         DAY {day}　|　{closed ? '퇴근 시간' : time}
       </div>
       <div className="sales">
-        목표 {money(target)} / 현재 <span className={net < 0 ? 'minus' : ''}>{money(net)}</span>
+        <Coin />
+        <span key={net} className={'bump' + (net < 0 ? ' minus' : '')}>{money(net)}</span>
       </div>
       <nav>
         <button aria-label={muted ? '사운드 켜기' : '음소거'} onClick={() => setUi({ muted: !muted })}>
@@ -112,6 +113,44 @@ function Sheet({ lines = 4, stapled = false }: { lines?: number; stapled?: boole
   );
 }
 
+/** 노란 동전 */
+export function Coin() {
+  return (
+    <svg className="coin" aria-hidden="true" viewBox="0 0 20 20" shapeRendering="crispEdges">
+      <path d="M6 1h8v1h2v1h1v2h1v2h1v6h-1v2h-1v2h-1v1h-2v1H6v-1H4v-1H3v-2H2v-2H1V7h1V5h1V3h1V2h2z" fill="#111" />
+      <path d="M6 3h8v1h1v1h1v2h1v6h-1v2h-1v1h-1v1H6v-1H5v-1H4v-2H3V7h1V5h1V4h1z" fill="#FFD21F" />
+      <path d="M6 4h5v1H7v1H6v2H5V6h1z" fill="#FFF3A6" />
+      <path d="M8 6h4v1h1v2h-1v1H9v2h4v2H7v-4h1V9h3V8H8z" fill="#B88A00" />
+    </svg>
+  );
+}
+
+/** 토너 한 통 상자 */
+function TonerBox({ ch }: { ch: TonerChannel }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 40 30" shapeRendering="crispEdges">
+      <path d="M2 8L10 2H38V22L30 28H2Z" fill="white" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M2 8H30V28M30 8L38 2" fill="none" stroke="#111" strokeWidth="2.5" />
+      <rect x="5" y="11" width="22" height="14" fill={TONER_COLORS[ch]} stroke="#111" strokeWidth="1.5" />
+      <text x="16" y="22.5" textAnchor="middle" fontSize="11" fontWeight="900" fill={ch === 'y' ? '#111' : 'white'}>
+        {ch.toUpperCase()}
+      </text>
+    </svg>
+  );
+}
+
+/** 용지 한 묶음(리엄) */
+function Ream({ paper }: { paper: Paper }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 40 30" shapeRendering="crispEdges">
+      <path d="M2 10L12 3H38V19L28 27H2Z" fill="white" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M2 10H28V27M28 10L38 3" fill="none" stroke="#111" strokeWidth="2.5" />
+      <rect x="2" y="15" width="26" height="6" fill={paper === 'special' ? '#6f36ff' : paper === 'A3' ? '#2870ff' : '#00DC84'} />
+      <path d="M3 13H27M3 23H27" stroke="#111" strokeWidth="1" />
+    </svg>
+  );
+}
+
 const kindName = (o: Order) => (o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사 ' + o.copies + '부' : getForm(o.formId).name + ' ' + o.copies + '부');
 
 function Tickets() {
@@ -150,11 +189,11 @@ function Tickets() {
           <button
             key={o.id}
             className={status ? 'in-work' + (isReady ? ' is-ready' : '') : urgent ? 'hurry' : ''}
-            disabled={!!status && !isReady}
+            disabled={!!status}
             aria-pressed={active?.id === o.id}
             aria-label={label.trim()}
             title={label}
-            onClick={() => dispatch(isReady ? { type: 'HANDOFF', id: o.id } : { type: 'PICK', id: o.id })}
+            onClick={() => dispatch({ type: 'PICK', id: o.id })}
           >
             <b>
               <Pet order={o} waiting={!status} />#{o.id} {status ? '' : o.urgent ? '긴급' : o.revised ? '변경' : drafts[o.id]?.formId ? '✎' : ''}
@@ -180,26 +219,55 @@ function Tickets() {
   );
 }
 
-/** 카운터 위 완성품 더미: 눌러서 손님에게 건네줌 */
+/** 카운터 위 완성품: 끌어서 손님에게 건네줌 */
+function ReadyDoc({ id, stapled, scan, index }: { id: number; stapled: boolean; scan: boolean; index: number }) {
+  const { lifted, bind } = useDraggable({ kind: 'doc', id }, <Sheet stapled={stapled} lines={scan ? 2 : 4} />, [48, 60]);
+  return (
+    <span className={'ready-doc' + (lifted ? ' lifted' : '')} style={{ zIndex: 9 - index }} aria-label={`완성품 #${id}, 손님에게 끌어서 건네주기`} {...bind}>
+      <span className="pile">
+        <Sheet stapled={stapled} lines={scan ? 2 : 4} />
+        <Sheet stapled={stapled} lines={scan ? 2 : 4} />
+      </span>
+      <b>#{id}</b>
+    </span>
+  );
+}
+
 function Pickup() {
   const ready = useGame((g) => g.ready);
-  const dispatch = useGameStore((s) => s.dispatch);
   if (!ready.length) return null;
-  const first = ready[0];
   return (
-    <button className="pickup" onClick={() => dispatch({ type: 'HANDOFF' })} aria-label={`완성품 #${first.order.id} 손님에게 건네주기`}>
-      <span className="pile">
-        {ready.slice(0, 3).map((r, i) => (
-          <span key={r.order.id} style={{ transform: `translate(${i * 5}px,${-i * 5}px) rotate(${(i - 1) * 4}deg)` }}>
-            <Sheet stapled={!!r.staple} lines={r.order.kind === 'scan' ? 2 : 4} />
-          </span>
+    <div className="pickup">
+      <div className="docs">
+        {ready.map((r, i) => (
+          <ReadyDoc key={r.order.id} id={r.order.id} stapled={!!r.staple} scan={r.order.kind === 'scan'} index={i} />
         ))}
-      </span>
+      </div>
+      <small className="drag-tip">손님에게 끌어서 건네기</small>
+    </div>
+  );
+}
+
+/** 손님이 내민 원본: 끌어서 스캐너 유리에 올림 */
+function OriginalOffer({ id }: { id: number }) {
+  const { lifted, bind } = useDraggable({ kind: 'original' }, <Sheet lines={5} />, [44, 56]);
+  return (
+    <div className={'original-offer' + (lifted ? ' lifted' : '')} aria-label={`#${id} 원본, 스캐너로 끌어 올리기`} {...bind}>
+      <Sheet lines={5} />
       <b>
-        #{first.order.id} 건네주기{ready.length > 1 ? ` · ${ready.length}건` : ''}
-        <small className="hint-key"> Space</small>
+        원본 <small>→ 스캐너로</small>
       </b>
-    </button>
+    </div>
+  );
+}
+
+function HeldOriginal({ id }: { id: number }) {
+  const { lifted, bind } = useDraggable({ kind: 'held' }, <Sheet lines={5} />, [44, 56]);
+  return (
+    <div className={'in-hand' + (lifted ? ' lifted' : '')} {...bind}>
+      <Sheet lines={5} />
+      <b>#{id} 원본 들고 있음</b>
+    </div>
   );
 }
 
@@ -259,7 +327,7 @@ function Counter() {
       </>
     );
   } else {
-    bubble = ready ? '완성품을 건네주세요!' : tray.length ? '출력물을 제본해 주세요!' : printing ? '작업 중이에요…' : closed ? '오늘 업무 끝! 수고했어요.' : '다음 손님을 기다리는 중…';
+    bubble = ready ? '완성품을 끌어서 건네주세요!' : tray.length ? '출력물을 제본해 주세요!' : printing ? '작업 중이에요…' : closed ? '오늘 업무 끝! 수고했어요.' : '다음 손님을 기다리는 중…';
   }
 
   return (
@@ -303,21 +371,18 @@ function Counter() {
                 )}
               </div>
             )}
-            {!handoff && order?.original === 'customer' && (
-              <button key={'orig-' + order.id} className="original-offer" onClick={() => dispatch({ type: 'RECEIVE' })} aria-label="원본 받기">
-                <Sheet lines={5} />
-                <b>
-                  원본 받기 <small className="hint-key">G</small>
-                </b>
-              </button>
-            )}
-            {held !== null && (
-              <div className="in-hand" aria-live="polite">
-                <Sheet lines={5} />
-                <b>#{held} 원본 들고 있음</b>
+            <div className="customer-drop" data-drop="customer" aria-hidden="true">
+              <span>건네주기</span>
+            </div>
+            {!handoff && order?.original === 'customer' && <OriginalOffer key={'orig-' + order.id} id={order.id} />}
+            {held !== null && <HeldOriginal id={held} />}
+            <Pickup />
+            {paid && paid.net > 0 && (
+              <div key={'coin-' + paid.orderId} className="coin-pop" aria-hidden="true">
+                <Coin />
+                <b>+{paid.net.toLocaleString('ko-KR')}</b>
               </div>
             )}
-            <Pickup />
             <div
               key={'talk-' + (handoff ? 'h' + handoff.order.id : (order?.id ?? 0) + (greeting ? 'g' : 'r'))}
               className={'shop-bubble anim-pop' + (greeting ? ' greeting' : '') + (handoff ? ' reaction ' + mood : '')}
@@ -332,9 +397,9 @@ function Counter() {
                   <b>
                     #{paid.orderId} {grade === 'error' ? '실수!' : grade === 'perfect' ? 'PERFECT!' : 'GOOD!'}
                   </b>
-                  <strong>
-                    {paid.net >= 0 ? '+' : ''}
-                    {formatWon(paid.net)}
+                  <strong className="paid-amount">
+                    {paid.net > 0 && <Coin />}
+                    {paid.net > 0 ? '+' + paid.net.toLocaleString('ko-KR') : formatWon(paid.net)}
                   </strong>
                   {paid.tags.length > 0 && <small>{paid.tags.join(' · ')}</small>}
                 </div>
@@ -423,20 +488,18 @@ const MODE_LABEL: Record<JobKind, string> = { print: '인쇄', copy: '복사', s
 
 function Cartridges({ onOpen, open }: { onOpen: () => void; open: boolean }) {
   const toner = useGame((g) => g.toner);
-  const stock = useGame((g) => g.tonerStock);
   const deliveries = useGame((g) => g.deliveries);
   const s = useGame((g) => g.settings);
   const big = useGame((g) => g.upgrades.bigToner);
   const low = lackingToner(toner, tonerUsage(s, big));
   return (
-    <button className="cartridges" aria-label="토너 관리" aria-expanded={open} onClick={onOpen}>
+    <button className="cartridges" aria-label="소모품 주문" aria-expanded={open} onClick={onOpen}>
       {CHANNELS.map((ch) => {
-        const pending = deliveries.some((d) => d.ch === ch);
+        const pending = deliveries.some((d) => d.kind === 'toner' && d.ch === ch);
         return (
-          <span key={ch} className={(low.includes(ch) || toner[ch] < 12 ? 'low ' : '') + (pending ? 'coming' : '')}>
+          <span key={ch} data-drop={'toner-' + ch} className={(low.includes(ch) || toner[ch] < 12 ? 'low ' : '') + (pending ? 'coming' : '')}>
             <i style={{ height: Math.max(0, toner[ch]) + '%', background: TONER_COLORS[ch] }} />
             <b>{ch.toUpperCase()}</b>
-            {stock[ch] > 0 && <em>+{stock[ch]}</em>}
           </span>
         );
       })}
@@ -444,25 +507,33 @@ function Cartridges({ onOpen, open }: { onOpen: () => void; open: boolean }) {
   );
 }
 
-function TonerMenu({ close }: { close: () => void }) {
+const PAPERS: Paper[] = ['A4', 'A3', 'special'];
+
+/** 소모품 주문: 토너·용지 (도착하면 복합기 앞에 놓임) */
+function SupplyMenu({ close }: { close: () => void }) {
   const toner = useGame((g) => g.toner);
   const stock = useGame((g) => g.tonerStock);
+  const paper = useGame((g) => g.paper);
+  const reams = useGame((g) => g.paperStock);
   const deliveries = useGame((g) => g.deliveries);
   const big = useGame((g) => g.upgrades.bigToner);
+  const bigTray = useGame((g) => g.upgrades.bigTray);
   const dispatch = useGameStore((s) => s.dispatch);
   return (
     <>
-      <button className="shop-dismiss" aria-label="토너 메뉴 닫기" onClick={close} />
-      <div className="shop-ink" role="dialog" aria-label="토너 관리">
+      <button className="shop-dismiss" aria-label="주문 메뉴 닫기" onClick={close} />
+      <div className="shop-ink" role="dialog" aria-label="소모품 주문">
         <div className="ink-head">
           <span>
-            토너{big ? ' · 대용량' : ''} <small>주문 {money(TONER_PRICE)} · 배송 {TONER_DELIVERY}초</small>
+            소모품 주문 <small>도착하면 복합기 앞에 놓여요 · 끌어서 넣기</small>
           </span>
           <button onClick={close}>닫기</button>
         </div>
+        <div className="ink-sub">
+          토너{big ? ' · 대용량' : ''} <small>{money(TONER_PRICE)} · {TONER_DELIVERY}초</small>
+        </div>
         {CHANNELS.map((ch) => {
-          const eta = deliveries.filter((d) => d.ch === ch).map((d) => Math.ceil(d.eta));
-          const full = toner[ch] >= 99.5;
+          const eta = deliveries.filter((d) => d.kind === 'toner' && d.ch === ch).map((d) => Math.ceil(d.eta));
           return (
             <div key={ch} className="ink-row">
               <b style={{ background: TONER_COLORS[ch], color: ch === 'y' ? '#111' : 'white' }}>{ch.toUpperCase()}</b>
@@ -471,14 +542,34 @@ function TonerMenu({ close }: { close: () => void }) {
                 <small>{Math.floor(toner[ch])}%</small>
               </span>
               <span className="stock">
-                예비 {stock[ch]}
+                앞에 {stock[ch]}
                 {eta.length > 0 && <em>배송 {eta[0]}초</em>}
               </span>
-              <button disabled={full || !stock[ch]} onClick={() => dispatch({ type: 'REPLACE_TONER', channel: ch })}>
-                교체
-              </button>
               <button disabled={stock[ch] + eta.length >= TONER_STOCK_LIMIT} onClick={() => dispatch({ type: 'ORDER_TONER', channel: ch })}>
                 주문
+              </button>
+            </div>
+          );
+        })}
+        <div className="ink-sub">
+          용지 <small>{PAPER_DELIVERY}초</small>
+        </div>
+        {PAPERS.map((p) => {
+          const eta = deliveries.filter((d) => d.kind === 'paper' && d.paper === p).map((d) => Math.ceil(d.eta));
+          const cap = paperCapacity(p, bigTray);
+          return (
+            <div key={p} className="ink-row">
+              <b className="paper-chip">{paperName(p)}</b>
+              <span className="meter">
+                <i style={{ width: (paper[p] / cap) * 100 + '%', background: '#111' }} />
+                <small>{paper[p]}장</small>
+              </span>
+              <span className="stock">
+                앞에 {reams[p]}
+                {eta.length > 0 && <em>배송 {eta[0]}초</em>}
+              </span>
+              <button disabled={reams[p] + eta.length >= SUPPLY_LIMIT} onClick={() => dispatch({ type: 'ORDER_PAPER', paper: p })}>
+                {money(PAPER_PRICE[p])}
               </button>
             </div>
           );
@@ -565,7 +656,7 @@ function Controls() {
           {busy ? '작업 중' : full ? '정리 먼저' : MODE_LABEL[s.mode] + ' 시작'}
         </button>
       </div>
-      {open && <TonerMenu close={() => setOpen(false)} />}
+      {open && <SupplyMenu close={() => setOpen(false)} />}
     </section>
   );
 }
@@ -582,7 +673,7 @@ function PrinterStatus() {
       {fault === 'jam' ? (
         <button onClick={() => dispatch({ type: 'FIX', fault })}>용지 걸림!  ↗ 눌러서 종이 빼기</button>
       ) : fault === 'paper' ? (
-        <div className="need-paper">{paperName(job.paper)} 용지 없음 · 아래 급지대를 채워 주세요 ↓</div>
+        <div className="need-paper">{paperName(job.paper)} 용지 없음 · 용지 묶음을 급지대로 끌어 주세요 ↓</div>
       ) : (
         <>
           <b>
@@ -597,31 +688,31 @@ function PrinterStatus() {
   );
 }
 
-/** 복합기 뚜껑 위 스캐너 유리: 원본을 올려놓는 자리 */
+/** 복합기 뚜껑 위 스캐너 유리: 원본을 끌어다 놓는 자리 */
 function ScannerGlass() {
   const held = useGame((g) => g.held);
   const glass = useGame((g) => g.glass);
+  const offer = useGame((g) => (g.active?.original === 'customer' && !g.handoff ? g.active.id : null));
   const printing = useGame((g) => g.printing);
   const job = useGame((g) => g.job);
-  const dispatch = useGameStore((s) => s.dispatch);
-  if (held === null && glass === null) return null;
   const working = glass !== null && printing?.id === glass;
-  if (held !== null) {
+  const { lifted, bind } = useDraggable(glass !== null && !working ? { kind: 'glass' } : null, <Sheet lines={5} />, [44, 56]);
+  if (glass === null) {
+    if (held === null && offer === null) return null;
     return (
-      <button className={'scanner-glass place' + (glass !== null ? ' blocked' : '')} onClick={() => dispatch({ type: 'PLACE' })}>
-        <Sheet lines={5} />
-        <b>{glass !== null ? `#${glass} 원본이 있어요` : `여기에 #${held} 원본 올려놓기`}</b>
-        <small className="hint-key">G</small>
-      </button>
+      <div className="scanner-glass place" data-drop="glass">
+        <span className="slot-mark" />
+        <b>원본을 여기에 놓기</b>
+      </div>
     );
   }
   return (
-    <button className={'scanner-glass' + (working ? ' working' : '')} disabled={working} onClick={() => dispatch({ type: 'LIFT' })} title="눌러서 원본 다시 집기">
+    <div className={'scanner-glass' + (working ? ' working' : '') + (lifted ? ' lifted' : '')} data-drop="glass" title="끌어서 손님에게 돌려주기" {...bind}>
       <Sheet lines={5} />
       <b>
         #{glass} 원본 · {working ? (job?.mode === 'scan' ? '스캔 중' : '복사 중') : '대기'}
       </b>
-    </button>
+    </div>
   );
 }
 
@@ -699,15 +790,15 @@ function Output() {
     >
       <PaperFeed />
       <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
-        <g textAnchor="middle" fontSize="22" fontWeight="900">
-          <text x="43" y="48">GOOD</text>
-          <text x="150" y="28">PERFECT</text>
-          <text x="257" y="48">GOOD</text>
+        <g textAnchor="middle" fontSize="22" fontWeight="900" stroke="white" strokeWidth="5" paintOrder="stroke">
+          <text x="43" y="48" fill="#0a8fd0">GOOD</text>
+          <text x="150" y="28" fill="#00a866">PERFECT</text>
+          <text x="257" y="48" fill="#0a8fd0">GOOD</text>
         </g>
         <g stroke="#111" strokeWidth="4">
-          <path d={shape(0, 1)} fill="white" />
-          <path d={shape(0.5 - GOOD_HALF, 0.5 + GOOD_HALF)} fill={on ? '#ddd' : 'white'} />
-          <path d={shape(0.5 - PERFECT_HALF, 0.5 + PERFECT_HALF)} fill={on ? '#111' : 'white'} />
+          <path d={shape(0, 1)} fill={on ? '#ffd9dd' : '#f4f4f4'} />
+          <path d={shape(0.5 - GOOD_HALF, 0.5 + GOOD_HALF)} fill={on ? '#00b7ff' : '#bfeaff'} />
+          <path d={shape(0.5 - PERFECT_HALF, 0.5 + PERFECT_HALF)} fill={on ? '#00DC84' : '#b8f3da'} />
         </g>
         <g stroke="black" strokeWidth="5" fill="none" transform={'rotate(' + (pos - 0.5) * 112.3 + ' 150 182)'}>
           <path d="M150 151V72M140 84L150 72L160 84" />
@@ -722,35 +813,89 @@ function Output() {
   );
 }
 
-/** 복합기 아래 급지대: 눌러서 용지 채우기 */
+/** 복합기 아래 급지대: 용지 묶음을 끌어다 넣는 자리 */
 function PaperTrays() {
   const paper = useGame((g) => g.paper);
   const big = useGame((g) => g.upgrades.bigTray);
   const fault = useGame((g) => g.fault);
   const jobPaper = useGame((g) => g.job?.paper);
   const current = useGame((g) => g.settings.paper);
-  const dispatch = useGameStore((s) => s.dispatch);
   return (
     <div className="paper-trays" aria-label="급지대">
-      {(['A4', 'A3', 'special'] as Paper[]).map((p) => {
+      {PAPERS.map((p) => {
         const cap = paperCapacity(p, big);
         const ratio = paper[p] / cap;
         const empty = fault === 'paper' && jobPaper === p;
         return (
-          <button
+          <div
             key={p}
+            data-drop={'tray-' + p}
             className={(empty ? 'empty ' : ratio < 0.2 ? 'low ' : '') + (current === p ? 'current' : '')}
-            aria-label={`${paperName(p)} 급지대 ${paper[p]}장 / ${cap}장, 눌러서 채우기`}
-            onClick={() => dispatch({ type: 'REFILL_PAPER', paper: p })}
+            aria-label={`${paperName(p)} 급지대 ${paper[p]}장 / ${cap}장`}
           >
             <b>{paperName(p)}</b>
             <span className="ream">
               <i style={{ width: ratio * 100 + '%' }} />
             </span>
             <small>{paper[p]}</small>
-          </button>
+          </div>
         );
       })}
+    </div>
+  );
+}
+
+function SupplyItem({ payload, count, label, children }: { payload: { kind: 'toner'; ch: TonerChannel } | { kind: 'paper'; paper: Paper }; count: number; label: string; children: React.ReactNode }) {
+  const { lifted, bind } = useDraggable(payload, children, [58, 44]);
+  return (
+    <span className={'supply' + (lifted ? ' lifted' : '')} aria-label={label} title={label} {...bind}>
+      {children}
+      {count > 1 && <em>×{count}</em>}
+    </span>
+  );
+}
+
+/** 복합기 앞 바닥: 배송 온 토너·용지가 놓이는 곳 */
+function SupplyFloor({ onOrder }: { onOrder: () => void }) {
+  const stock = useGame((g) => g.tonerStock);
+  const reams = useGame((g) => g.paperStock);
+  const deliveries = useGame((g) => g.deliveries);
+  const empty = !CHANNELS.some((c) => stock[c]) && !PAPERS.some((p) => reams[p]) && !deliveries.length;
+  return (
+    <div className="supply-floor" aria-label="복합기 앞 소모품">
+      <div className="supplies">
+        {empty && <span className="floor-empty">복합기 앞이 비었어요</span>}
+        {CHANNELS.filter((c) => stock[c] > 0).map((c) => (
+          <SupplyItem key={c} payload={{ kind: 'toner', ch: c }} count={stock[c]} label={`${c.toUpperCase()} 토너 ${stock[c]}통, ${c.toUpperCase()} 칸으로 끌기`}>
+            <TonerBox ch={c} />
+          </SupplyItem>
+        ))}
+        {PAPERS.filter((p) => reams[p] > 0).map((p) => (
+          <SupplyItem key={p} payload={{ kind: 'paper', paper: p }} count={reams[p]} label={`${paperName(p)} 용지 ${reams[p]}묶음, ${paperName(p)} 급지대로 끌기`}>
+            <Ream paper={p} />
+            <small className="ream-name">{paperName(p)}</small>
+          </SupplyItem>
+        ))}
+        {deliveries.map((d) => (
+          <span key={d.id} className="supply coming" aria-label="배송 중">
+            {d.kind === 'toner' ? <TonerBox ch={d.ch} /> : <Ream paper={d.paper} />}
+            <em>{Math.ceil(d.eta)}초</em>
+          </span>
+        ))}
+      </div>
+      <button className="order-btn" onClick={onOrder}>
+        + 주문
+      </button>
+    </div>
+  );
+}
+
+function FloorWithMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="floor-wrap">
+      <SupplyFloor onOrder={() => setOpen(true)} />
+      {open && <SupplyMenu close={() => setOpen(false)} />}
     </div>
   );
 }
@@ -772,7 +917,9 @@ export function PrintShop() {
           <Art className="drawer" box="955 835 699 86" />
           {!title && <PaperTrays />}
         </div>
+        {!title ? <FloorWithMenu /> : <div />}
       </section>
+      <DragLayer />
     </div>
   );
 }

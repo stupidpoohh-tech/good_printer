@@ -56,9 +56,6 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
           <div className="text-[13px] font-bold text-ink-soft">{r.dateKey} 제본실 업무 마감</div>
           <div className="mt-1 flex items-center gap-3">
             <h2 className="text-[30px] font-black">Day {r.day} 퇴근</h2>
-            <span className="rounded-full border-[3px] border-ink px-3 text-[18px] font-black" style={{ background: r.passed ? 'var(--color-mint)' : '#FFB3B3' }}>
-              {r.passed ? '목표 달성' : '목표 미달'}
-            </span>
           </div>
           <div className="mt-4 flex flex-col gap-1">
             {rows.map(([k, v]) => (
@@ -70,10 +67,6 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
             <div className="mt-1 flex justify-between border-t-2 border-ink pt-1 text-[22px] font-black">
               <span>순매출</span>
               <span className="tabular-nums">{formatWon(r.net)}</span>
-            </div>
-            <div className="flex justify-between text-[14px] text-ink-soft">
-              <span>목표</span>
-              <span className="tabular-nums">{formatWon(r.target)}</span>
             </div>
             <div className="mt-2 flex items-center justify-between rounded-[10px] border-2 border-ink px-3 py-1">
               <span className="text-[14px] font-bold">지갑</span>

@@ -109,4 +109,6 @@ export interface Career {
   toner: Toner;
   tonerStock: Toner;
   paper: PaperStock;
+  /** 복합기 앞에 놓인 용지 묶음(리엄) */
+  paperStock: PaperStock;
 }

@@ -12,6 +12,7 @@ export function defaultCareer(): Career {
     upgrades: { ...NO_UPGRADES },
     toner: { c: 72, m: 58, y: 84, k: 64 },
     tonerStock: { c: 0, m: 0, y: 0, k: 1 },
+    paperStock: { A4: 1, A3: 0, special: 0 },
     paper: { A4: paperCapacity('A4', false), A3: paperCapacity('A3', false), special: paperCapacity('special', false) },
   };
 }
@@ -28,6 +29,7 @@ export function loadCareer(): Career {
       toner: { ...base.toner, ...c.toner },
       tonerStock: { ...base.tonerStock, ...c.tonerStock },
       paper: { ...base.paper, ...c.paper },
+      paperStock: { ...base.paperStock, ...c.paperStock },
     };
   } catch {
     return base;

@@ -26,7 +26,7 @@
 .choose-day,.intro-help {justify-content:center;margin-top:6px}
 .open-shop {background:#111;color:white;padding:7px 20px;width:83%;font-size:22px;border-radius:8px;margin-top:9px}
 .intro-help {font-size:15px}
-.shop-machine {min-width:0;min-height:0;display:grid;grid-template-rows:19% 26% 26% 19% 10%;padding:6px;position:relative}
+.shop-machine {min-width:0;min-height:0;display:grid;grid-template-rows:15% 25% 25% 18% 9% 8%;padding:6px;position:relative}
 .shop-machine>.lid,.shop-machine>.drawer {width:100%;height:100%;display:block}
 .shop-shelf,.shop-controls,.shop-output {position:relative;margin:0 12px 0 3px;border:3px solid #111;border-right-width:4px;border-radius:15px;background:white}
 .shop-shelf {border-top:0;border-radius:0 0 12px 12px;box-shadow:10px 0 white,13px 0 black}
@@ -98,7 +98,7 @@
 .portrait .choose-day>div>div:last-child {font-size:18px}
 .portrait .open-shop {font-size:29px}
 .portrait .intro-help {font-size:22px}
-.portrait .shop-machine {grid-template-rows:15% 26% 29% 23% 7%}
+.portrait .shop-machine {grid-template-rows:10% 25% 27% 22% 7% 9%}
 .portrait .shop-machine h2 {font-size:27px}
 .portrait .second-shelf {font-size:23px;line-height:33px}
 .portrait .reams {top:38px}
@@ -110,7 +110,7 @@
 .portrait .shop-ink {font-size:28px}
 .portrait .shop-ink button {height:78px}
 .portrait .shop-controls {gap:9px;padding-top:41px}
-.portrait.short .shop-machine {grid-template-rows:12% 27% 31% 24% 6%}
+.portrait.short .shop-machine {grid-template-rows:9% 26% 29% 22% 6% 8%}
 .portrait.short .shop-shelf .reams button svg {height:64%}
 .portrait.short .shop-bubble {font-size:24px}
 .portrait.short .shop-intro .shop-bubble {top:11%;padding:7px}
@@ -268,7 +268,7 @@
 .stage .shop-ink button{height:auto;padding:4px 12px;border:2px solid #111;border-radius:7px;font-weight:900;background:white}
 .stage .shop-ink button:disabled{opacity:.3}
 .stage .shop-ink button:not(:disabled):active{transform:translateY(2px)}
-.shop-ink .ink-row{display:grid;grid-template-columns:30px 1fr 92px auto auto;gap:8px;align-items:center}
+.shop-ink .ink-row{display:grid;grid-template-columns:44px 1fr 92px 84px;gap:8px;align-items:center}
 .shop-ink .ink-row>b{height:28px;display:flex;align-items:center;justify-content:center;border:2px solid #111;border-radius:6px;font-weight:900}
 .shop-ink .meter{position:relative;height:22px;border:2px solid #111;border-radius:5px;overflow:hidden;background:repeating-linear-gradient(90deg,white 0 9px,#eee 9px 10px)}
 .shop-ink .meter i{position:absolute;left:0;top:0;bottom:0;transition:width .35s steps(7)}
@@ -293,8 +293,8 @@
 .drawer-wrap{position:relative;min-height:0}
 .drawer-wrap .drawer{width:100%;height:100%;display:block;position:relative;top:-1px}
 .paper-trays{position:absolute;left:5%;right:7%;top:10%;bottom:18%;display:flex;gap:8px}
-.paper-trays button{flex:1;display:flex;align-items:center;gap:6px;background:white;border:2px solid #111;border-radius:7px;padding:0 8px;font-size:15px;font-weight:900;min-width:0}
-.paper-trays button:active{transform:translateY(2px)}
+.paper-trays>div{flex:1;display:flex;align-items:center;gap:6px;background:white;border:2px solid #111;border-radius:7px;padding:0 8px;font-size:15px;font-weight:900;min-width:0}
+
 .paper-trays b{white-space:nowrap}
 .paper-trays .ream{flex:1;height:10px;border:2px solid #111;border-radius:3px;overflow:hidden;background:white}
 .paper-trays .ream i{display:block;height:100%;background:#111;transition:width .3s steps(6)}
@@ -316,11 +316,6 @@
 .in-hand{left:1.6%;top:48%;max-width:31%;white-space:nowrap;background:#111;color:white;border-radius:8px;padding:4px 8px;font-size:14px;line-height:1.15;pointer-events:none}
 .in-hand svg{width:20px;height:25px;flex:none}
 .pickup{left:24.5%;top:56%;flex-direction:column;gap:2px}
-.pickup .pile{position:relative;width:60px;height:56px}
-.pickup .pile>span{position:absolute;left:8px;top:6px;width:40px;height:50px}
-.pickup .pile svg{width:100%;height:100%}
-.pickup>b{background:#111;color:white;border-radius:7px;padding:2px 8px;font-size:15px;white-space:nowrap;animation:bob .8s steps(2) infinite}
-.pickup:active .pile{transform:translateY(3px)}
 @keyframes bob{50%{transform:translateY(-3px)}}
 @media(prefers-reduced-motion:reduce){.original-offer,.pickup>b{animation:none}}
 
@@ -430,7 +425,7 @@
 .portrait .shop-ink .stock em{font-size:16px}
 .portrait .cartridges span em{font-size:14px}
 .portrait .paper-trays{top:6%;bottom:12%;gap:10px}
-.portrait .paper-trays button{font-size:20px}
+.portrait .paper-trays>div{font-size:20px}
 .portrait .paper-trays small{font-size:18px}
 .portrait .original-offer{font-size:22px;bottom:6%;left:36%}
 .portrait .original-offer svg{width:32px;height:40px}
@@ -449,3 +444,98 @@
 .portrait .intro-clock:after{height:40px}
 .portrait .intro-notice{left:auto;right:7%;top:6%;font-size:22px;padding:12px 18px}
 .portrait .intro-notice b{font-size:25px}
+
+/* ── 끌어서 놓기 ── */
+[data-drag]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+[data-drag]:active{cursor:grabbing}
+.lifted{opacity:.28;filter:grayscale(1)}
+.drag-ghost{position:fixed;z-index:100;pointer-events:none;transform:translate(-50%,-62%) rotate(-6deg) scale(1.08);filter:drop-shadow(5px 6px 0 rgba(0,0,0,.85));animation:lift .12s steps(2)}
+.drag-ghost>svg,.drag-ghost svg{width:100%;height:100%;display:block}
+.drag-ghost.back{transition:left .18s steps(4),top .18s steps(4);transform:translate(-50%,-50%) scale(.9);opacity:.6}
+@keyframes lift{from{transform:translate(-50%,-50%) scale(1)}}
+/* 들고 있는 물건이 들어갈 자리를 알려 줌 */
+body[data-dragging=original] [data-drop=glass],body[data-dragging=held] [data-drop=glass],
+body[data-dragging=doc] [data-drop=customer],body[data-dragging=glass] [data-drop=customer],
+body[data-dragging=toner] .cartridges span,body[data-dragging=paper] .paper-trays>div{outline:3px dashed #2870ff;outline-offset:2px;animation:target-pulse .7s steps(2) infinite}
+.drop-over{outline:4px solid #00DC84!important;outline-offset:2px;animation:none!important;background-color:#e6fff4}
+.drop-wrong{outline:4px solid #bd2535!important;animation:none!important}
+@keyframes target-pulse{50%{outline-color:transparent}}
+@media(prefers-reduced-motion:reduce){.drag-ghost{animation:none}body[data-dragging] [data-drop]{animation:none!important}}
+
+/* 손님 쪽 놓는 자리: 끌고 있을 때만 보임 */
+.customer-drop{position:absolute;z-index:1;left:44%;right:1%;top:24%;bottom:2%;border-radius:18px;display:none;align-items:flex-start;justify-content:center;pointer-events:none}
+.customer-drop span{margin-top:6px;background:#111;color:white;font-weight:900;font-size:17px;padding:3px 12px;border-radius:999px}
+body[data-dragging=doc] .customer-drop,body[data-dragging=glass] .customer-drop{display:flex;pointer-events:auto;background:rgba(40,112,255,.06)}
+.customer-drop.drop-over{background:rgba(0,220,132,.16)!important}
+.customer-drop.drop-over span{background:#00b06a}
+
+/* 완성품 더미 */
+.stage .pickup{left:22%;top:50%;flex-direction:column;align-items:center;gap:3px}
+.pickup .docs{display:flex;gap:4px}
+.ready-doc{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px}
+.ready-doc .pile{position:relative;width:46px;height:56px;display:block}
+.ready-doc .pile svg{position:absolute;width:40px;height:50px}
+.ready-doc .pile svg:first-child{left:5px;top:5px;transform:rotate(5deg)}
+.ready-doc .pile svg:last-child{left:1px;top:0}
+.ready-doc b{background:#111;color:white;border-radius:6px;padding:0 7px;font-size:15px}
+.ready-doc:not(.lifted) .pile{animation:bob .8s steps(2) infinite}
+.ready-doc:hover .pile{transform:translateY(-3px)}
+.drag-tip{font-size:12px;font-weight:900;background:white;border:2px solid #111;border-radius:999px;padding:0 8px;white-space:nowrap}
+.portrait .ready-doc b{font-size:20px}
+.portrait .drag-tip{font-size:16px}
+.portrait .ready-doc .pile{width:56px;height:68px}
+.portrait .ready-doc .pile svg{width:50px;height:62px}
+
+/* 원본 */
+.original-offer b small{font-size:12px;color:#2870ff}
+.in-hand{pointer-events:auto}
+.scanner-glass .slot-mark{width:22px;height:28px;border:2.5px dashed currentColor;border-radius:3px}
+.scanner-glass.place{background:white;color:#111;border-style:dashed}
+.scanner-glass:active{transform:translateX(-50%)}
+
+/* 복합기 앞 바닥: 배송 온 소모품 */
+.floor-wrap{position:relative;min-height:0}
+.supply-floor{height:100%;margin:0 12px 0 3px;display:flex;align-items:stretch;gap:8px;padding:3px 0 2px;border-top:3px solid #111;background:repeating-linear-gradient(90deg,#f6f6f6 0 22px,white 22px 24px)}
+.supplies{flex:1;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;padding-left:4px}
+.floor-empty{font-size:14px;font-weight:700;color:#777}
+.supply{position:relative;flex:none;height:100%;aspect-ratio:1.35;display:flex;align-items:center;justify-content:center}
+.supply>svg{width:100%;height:100%}
+.supply:not(.coming):hover>svg{transform:translateY(-3px)}
+.supply em{position:absolute;right:-3px;top:-2px;background:#111;color:white;font:900 11px/1.2 sans-serif;padding:0 4px;border-radius:999px;font-style:normal}
+.supply .ream-name{position:absolute;left:4%;bottom:6%;font-size:10px;font-weight:900;line-height:1;background:white;padding:0 2px}
+.supply.coming{opacity:.45}
+.supply.coming em{background:white;color:#111;border:1.5px dashed #111}
+.supply.coming>svg{animation:none}
+.order-btn{flex:none;align-self:center;height:80%;padding:0 12px;border:2px solid #111;border-radius:7px;font-weight:900;font-size:16px;background:white;box-shadow:2px 2px 0 #111}
+.order-btn:active{transform:translate(2px,2px);box-shadow:none}
+.floor-wrap .shop-ink{bottom:104%;left:3%;width:94%}
+.floor-wrap .shop-dismiss{inset:-1000% -2% -100%}
+.shop-ink .ink-sub{font-size:14px;font-weight:900;border-bottom:2px solid #111;padding-top:2px}
+.shop-ink .ink-sub small{font-size:12px;color:#666;margin-left:4px}
+.shop-ink .paper-chip{background:white;font-size:13px}
+.portrait .supply em{font-size:15px}
+.portrait .supply .ream-name{font-size:14px}
+.portrait .order-btn{font-size:22px}
+.portrait .floor-empty{font-size:20px}
+.portrait .shop-ink .ink-row{grid-template-columns:60px 1fr 120px 140px}
+.portrait .shop-ink .ink-sub{font-size:20px}
+
+/* 동전 */
+.coin{width:1em;height:1em;flex:none;image-rendering:pixelated}
+.stage .sales{display:flex;align-items:center;gap:6px;font-weight:900}
+.sales .coin{width:26px;height:26px}
+.sales .bump{display:inline-block;animation:coin-bump .3s steps(3)}
+@keyframes coin-bump{40%{transform:translateY(-4px) scale(1.08);color:#b88a00}}
+.paid-amount{display:flex;align-items:center;justify-content:center;gap:4px}
+.paid-amount .coin{width:.95em;height:.95em}
+.coin-pop{position:absolute;z-index:6;left:60%;top:30%;display:flex;align-items:center;gap:6px;pointer-events:none;animation:coin-rise 1.5s steps(12) forwards}
+.coin-pop .coin{width:40px;height:40px;animation:coin-spin .5s steps(4) 2}
+.coin-pop b{font-size:30px;font-weight:900;color:#211600;-webkit-text-stroke:6px white;paint-order:stroke fill;letter-spacing:-.03em}
+@keyframes coin-rise{0%{transform:translateY(18px) scale(.7);opacity:0}15%{transform:translateY(0) scale(1.12);opacity:1}30%{transform:scale(1)}80%{opacity:1}100%{transform:translateY(-46px);opacity:0}}
+@keyframes coin-spin{50%{transform:scaleX(.25)}}
+.portrait .coin-pop b{font-size:40px}
+.portrait .coin-pop .coin{width:52px;height:52px}
+@media(prefers-reduced-motion:reduce){.coin-pop,.coin-pop .coin,.sales .bump,.ready-doc .pile{animation:none}}
+.stage.portrait .sales{justify-content:flex-end;font-size:26px}
+.portrait .sales .coin{width:30px;height:30px}
+.portrait .shop-ink .ink-row button{white-space:nowrap;font-size:22px;padding:4px 6px}
