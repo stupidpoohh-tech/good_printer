@@ -62,7 +62,7 @@ export const MOBILE_SCENE: SceneLayout = {
   counterRight: 397,
   customer: { w: 158, h: 191, cx: 248 },
   tipJar: { left: 318, top: 272, w: 50, h: 67 },
-  bubble: { left: 140, right: 16, top: 50 },
+  bubble: { left: 12, right: 12, top: 50 },
   queue: { left: 420, top: 372 },
   info: { left: 16, top: 372, width: 366 },
   rounded: false,

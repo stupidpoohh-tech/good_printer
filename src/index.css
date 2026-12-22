@@ -33,12 +33,12 @@
   --color-ink-soft: #666660;
 
   /* 회사 키컬러 (포인트 용도) */
-  --color-mint: #00DC84;
+  --color-mint: #36D6A0;
   --color-sky: #00B7FF;
   --color-night: #000A14;
-  --color-blue: #2870FF;
+  --color-blue: #2455FF;
   --color-violet: #6F36FF;
-  --color-alert: #FF5A5A;
+  --color-alert: #E14242;
 }
 
 html, body, #root {
@@ -191,3 +191,144 @@ img {
 @media (prefers-reduced-motion: reduce) {
   .anim-eject, .anim-pop, .anim-bob, .anim-shake, .anim-walkin { animation: none; }
 }
+
+/* GP-01 printer housing. Dimensions are in stage coordinates. */
+.stage {background:#f5f5ef}
+.stage .btn-primary {background:var(--color-blue);color:white;box-shadow:0 4px 0 #133499}
+.stage .btn-primary:hover:not(:disabled) {background:#1642dd}
+.stage header {border-width:0 0 2px}
+.stage header .chip:first-child {background:#171717;color:white}
+.stage button {touch-action:manipulation;cursor:pointer}
+.stage button:disabled {cursor:default}
+.stage button:focus-visible {outline:3px solid #2455ff;outline-offset:2px}
+.printer {
+  width:806px;height:640px;display:grid;grid-template-rows:48px 1fr 170px 134px;
+  background:#e6e7e1;border:3px solid #171717;border-radius:22px 22px 16px 16px;
+  box-shadow:inset 0 5px #fff,0 6px #171717;
+  position:relative;
+}
+.machine-rail,.command-bank,.supply-toggle,.lcd,.supply-menu>div,.supply-menu>button {display:flex;align-items:center}
+.machine-rail {padding:0 20px;gap:12px;font-size:16px;font-weight:900}
+.machine-rail strong {font:900 20px monospace;letter-spacing:-1px}
+.machine-rail strong span {color:var(--color-blue)}
+.machine-rail>i,.lcd i {width:10px;height:10px;background:#2455ff;border-radius:50%;box-shadow:0 0 0 2px #fff}
+.machine-rail>i.busy {background:#36d6a0}
+.vents {margin-left:auto;width:92px;height:13px;background:repeating-linear-gradient(90deg,#343533 0 3px,transparent 3px 7px)}
+.supply-toggle {gap:4px;border:1.5px solid #171717;background:white;padding:4px 10px;border-radius:8px;font-size:14px}
+.supply-toggle span {margin-right:5px}
+.ink-supply i {display:block;border:1.5px solid #171717;width:11px;height:18px;border-radius:2px}
+.supply-back {position:absolute;inset:0;z-index:31}
+.supply-menu {position:absolute;right:10px;top:42px;z-index:32;background:white;padding:14px;border:3px solid;border-radius:12px;box-shadow:0 5px #171717;display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:16px}
+.supply-menu>div {grid-column:span 2;justify-content:space-between}
+.supply-menu button {background:#efefec;border-radius:8px;padding:10px;gap:8px}
+.supply-menu button:disabled {opacity:.45}
+.rack-wrap {padding:0 14px 14px}
+.paper-rack {padding:12px;gap:10px;border-radius:12px;background:#bcbeb9;box-shadow:inset 0 4px #92948e;border:2px solid #171717}
+.paper-rack button {display:flex;flex-direction:row;gap:10px;padding:0 6px;border:1.5px solid #888b85;border-radius:7px;box-shadow:0 3px #686b65;background:#fff;transition:transform .12s,background .12s}
+.paper-rack button>.kbd {left:auto;right:5px;top:5px;font-size:11px;border:1px solid #b6b7b1;color:#595955}
+.paper-rack button>span:last-child {width:auto;margin:0;font-size:16px;letter-spacing:-.04em}
+.doc-thumb {display:block;width:52px;height:76px;flex:none}
+.doc-thumb>* {grid-area:1/1;transform:scale(.69);transform-origin:top left}
+.paper-rack button[aria-pressed=true] {background:#2455ff;color:white;border:2px solid #102b7f;box-shadow:0 5px #102b7f;transform:translateY(-3px)}
+.paper-rack button[aria-pressed=true] .kbd {color:white;border-color:white}
+.doc-thumb {color:#171717}
+@media(hover:hover){.paper-rack button[aria-pressed=false]:hover {background:#edf2ff;border-color:#2455ff;transform:translateY(-2px)}}
+.console-deck {background:#fafaf7;border-block:2px solid #171717;box-shadow:inset 0 -6px #cccdc8;padding:12px 20px 16px;display:flex;flex-direction:column;justify-content:space-between}
+.switch-bank {display:grid;grid-template-columns:1fr 1fr 1.4fr 150px;gap:16px}
+.switch-bank>div>div:first-child {font-size:14px;line-height:18px}
+.switch-bank>div>div:last-child {border-width:1.5px;box-shadow:0 2px #171717}
+.switch-bank>div:last-child>div:last-child {box-shadow:none;justify-content:space-between}
+.switch-bank button {flex:1;height:40px;font-size:17px;border-left-width:1px}
+.switch-bank button:first-child:not(.btn) {border-left:0}
+.switch-bank .btn {border:2px solid;box-shadow:0 2px #171717;font-size:24px}
+.switch-bank button[aria-pressed=true] {background:#171717;color:#fff}
+.command-bank {gap:12px}
+.lcd {flex:1;gap:12px;background:#202529;color:#fff;font-size:19px;font-weight:700;padding:0 16px;height:52px;border-radius:9px;border:3px solid #111;box-shadow:inset 0 3px #030506}
+.lcd i {background:#36d6a0;box-shadow:none}
+.command-bank button {height:52px;font-size:16px;padding:0 20px;box-shadow:0 3px #171717}
+.command-bank button:last-child {flex-direction:row;width:210px;font-size:21px;gap:12px}
+.command-bank button:disabled {opacity:1;background:#dedfd9;color:#65665e;border-color:#85867e;box-shadow:0 3px #85867e}
+.outlet {height:auto;gap:16px;position:relative;padding:0 24px;background:#dedfd9;border-radius:0 0 12px 12px;box-shadow:inset 0 -7px #bdbfb9}
+.outlet>div:first-child>div:first-child {display:none}
+.outlet>div:first-child>div:last-child {width:230px;background:#323538;box-shadow:inset 0 10px #171717,0 3px white}
+.outlet.hit-now {background:#dce6ff;box-shadow:inset 0 -7px #2455ff}
+.hit-now [role=meter] {border-color:#2455ff}
+.outlet [role=meter]+div {font-size:10px}
+.stage .match-layer {background:#17171766;border-radius:12px;bottom:10px}
+.stage .match-layer>.panel {box-shadow:0 4px #171717}
+.stage .start-card {border-radius:22px;box-shadow:0 8px #171717;padding:28px 34px;background:#fff}
+.start-card h1 {font-size:52px;line-height:1;letter-spacing:-.06em}
+.start-card p {font-size:17px;color:#333}
+.start-card .btn-primary {width:80%}
+.start-card .mascot {width:100px;height:92px;object-fit:cover;object-position:top;image-rendering:pixelated;border-bottom:3px solid;margin-bottom:14px}
+.start-card small {font-weight:900;letter-spacing:.18em;font-size:13px}
+
+/* Portrait layout, 720 design units wide. */
+.portrait .kbd,.portrait .hint-key {display:none}
+.portrait header {height:116px;flex:none;gap:0}
+.portrait header button {width:68px;height:62px;font-size:28px}
+.portrait header>div:last-child span {font-size:22px}
+.portrait header>div:last-child span:nth-child(3) {font-size:25px}
+.portrait .printer {width:auto;height:auto;flex:1;min-height:0;margin:10px 9px 16px;grid-template-rows:76px minmax(0,1fr) 308px 136px}
+.portrait .machine-rail {font-size:25px;gap:18px}
+.portrait .machine-rail strong {font-size:28px}
+.portrait .supply-toggle {height:62px;font-size:23px;gap:6px;padding:0 18px}
+.portrait .ink-supply i {width:16px;height:29px}
+.portrait .supply-menu {top:72px;font-size:26px;padding:20px}
+.portrait .supply-menu button {height:76px;padding:0 20px}
+.portrait .paper-rack {gap:10px;padding:10px}
+.portrait .paper-rack button {flex-direction:column;gap:6px;padding:0}
+.portrait .paper-rack button>span:last-child {font-size:24px;letter-spacing:-.065em}
+.portrait .doc-thumb {width:72px;height:101px}
+.portrait .doc-thumb>* {transform:none}
+.portrait .console-deck {padding:12px 14px 18px}
+.portrait .switch-bank {grid-template-columns:1fr 1fr 1.48fr;gap:12px}
+.portrait .switch-bank>div>div:first-child {font-size:21px;line-height:24px}
+.portrait .switch-bank button {font-size:25px;height:74px;padding:0 3px}
+.portrait .switch-bank>div:last-child {grid-column:1/4;display:flex;flex-direction:row;align-items:center;gap:18px}
+.portrait .switch-bank>div:last-child>div:last-child {width:254px}
+.portrait .switch-bank>div:last-child>div:last-child div {font-size:34px;width:70px}
+.portrait .switch-bank .btn {font-size:38px}
+.portrait .console-deck {position:relative}
+.portrait .command-bank>button:first-of-type {position:absolute;right:14px;top:132px;width:186px;height:74px;font-size:25px}
+.portrait .command-bank>button:last-child {height:82px;width:285px;font-size:32px}
+.portrait .lcd {height:82px;font-size:26px;letter-spacing:-.04em}
+.portrait .outlet {padding:0 14px;gap:10px}
+.portrait .outlet>div:first-child>div:last-child {width:180px;height:98px;font-size:22px}
+.portrait .outlet>div:first-child>div:last-child>div:last-child {font-size:20px}
+.portrait .outlet [role=meter] {height:46px}
+.portrait .outlet [role=meter]+div {font-size:15px;height:16px}
+.portrait .outlet>div:last-child>div>div:first-child>div:first-child {font-size:21px}
+.portrait .outlet .touch-only {display:none}
+.portrait .match-layer>.panel {width:670px;padding:12px}
+.portrait .match-layer li {height:42px}
+.portrait .match-layer span {font-size:20px;line-height:24px}
+.portrait .match-layer li span:nth-child(2) {width:42px}
+.portrait .rack-wrap>div:last-child:not(.paper-rack,.match-layer) {font-size:23px}
+.portrait .speech {font-size:26px;line-height:1.22}
+.portrait .speech+.mt-2 {gap:6px}
+.portrait .speech+.mt-2 .chip {font-size:21px;padding:1px 7px}
+.portrait .counter-info>div:first-child {font-size:20px}
+.portrait .start-card {width:620px;padding:46px 20px}
+.portrait .start-card .mascot {width:165px;height:150px}
+.portrait .start-card h1 {font-size:76px}
+.portrait .start-card p,.portrait .start-card small {font-size:25px}
+.portrait .start-card button {height:80px;min-width:80px;font-size:32px}
+.portrait .start-card>div:last-child {font-size:21px}
+.portrait .start-card>div:last-child button {font-size:24px}
+.portrait .start-card>div:nth-of-type(1)>div {width:220px}
+.portrait .start-card>div:nth-of-type(1)>div>div:first-child {font-size:35px}
+.portrait .start-card>div:nth-of-type(1)>div>div:last-child {font-size:20px}
+.portrait .help-card {width:650px}
+.portrait .help-card h2 {font-size:36px}
+.portrait .help-card>div {display:none}
+.portrait .help-card ul {font-size:26px;line-height:1.4;padding-left:32px}
+.portrait .help-card button {height:78px;font-size:28px}
+.portrait.short .doc-thumb {width:42px;height:58px}
+.portrait.short .doc-thumb>* {transform:scale(.57)}
+.portrait.short .paper-rack button {gap:0}
+.portrait.short .printer {grid-template-rows:68px minmax(0,1fr) 308px 126px}
+.portrait.short .counter-scene {height:392px!important}
+.portrait.short .counter-info {top:360px!important}
+.portrait.short .match-layer li {height:34px}
+.portrait.short .match-layer span {font-size:17px;line-height:19px}

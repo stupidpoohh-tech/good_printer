@@ -35,8 +35,8 @@ function HelpModal() {
   if (!open) return null;
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-night/50" onClick={() => setUi({ helpOpen: false })}>
-      <div className="anim-pop panel w-[560px] p-6" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-[22px] font-black">단축키 & 규칙</h2>
+      <div className="anim-pop panel help-card w-[560px] p-6" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-[22px] font-black">게임 방법</h2>
         <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-[6px]">
           {SHORTCUTS.map(([k, v]) => (
             <div key={k} className="flex items-center justify-between text-[14px]">
@@ -48,12 +48,12 @@ function HelpModal() {
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-ink-soft">
           <li>설정은 인쇄할 때마다 기본값(흑백·단면·A4·1부)으로 돌아갑니다. 바뀐 것만 조정하세요.</li>
           <li>인쇄 중(스풀링)에도 다음 손님 설정을 미리 준비할 수 있습니다.</li>
-          <li>스테이플: 첫 MISS는 무료 재시도, 이후 MISS마다 감점, 3회 MISS면 타점 이탈.</li>
+          <li>스테이플 주문은 게이지 중앙에 맞춰 배출구를 누르세요. 첫 실수는 무료이며 3회 실패하면 제본 오류입니다.</li>
           <li>비슷한 함정 양식(구양식·영문·메모)에 주의하세요.</li>
           <li>주문과 맞게 뽑았는지는 출력이 끝난 뒤 서식 선택 위에 결과 카드로 잠시 나옵니다.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
-          닫기 (Esc)
+          닫기
         </button>
       </div>
     </div>
@@ -98,14 +98,15 @@ function TitleScreen({ ready }: { ready: boolean }) {
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-cream/60">
-      <div className="anim-pop panel flex w-[560px] flex-col items-center px-10 py-8 text-center">
-        <div className="text-[14px] font-bold text-ink-soft">사무실 복합기 시뮬레이션</div>
+      <div className="anim-pop panel start-card flex w-[560px] flex-col items-center px-10 py-8 text-center">
+        <img className="mascot" src="/assets/sprites/customer_intern.png" alt="" />
+        <small>GOOD PRINTER CLUB</small>
         <h1 className="mt-1 text-[44px] font-black leading-tight">
           굿프린터,
           <br />
           <span style={{ color: 'var(--color-blue)' }}>그레잇</span>프린터
         </h1>
-        <p className="mt-3 text-[15px] text-ink-soft">주문을 듣고 → 서식·옵션을 맞추고 → 인쇄하고 → 딱 맞게 찍는다.</p>
+        <p className="mt-3 text-[15px] text-ink-soft">주문대로 인쇄하고, 타이밍에 맞춰 철심을 찍으세요.</p>
         <div className="mt-5 flex items-center gap-3">
           <button className="btn h-10 w-10 text-[18px]" onClick={() => setDay((d) => Math.max(1, d - 1))} disabled={day <= 1}>
             ‹
@@ -128,9 +129,9 @@ function TitleScreen({ ready }: { ready: boolean }) {
           )}
         </button>
         <div className="mt-4 flex items-center gap-3 text-[12px] text-ink-soft">
-          <span>오늘의 시드 {dateKey}</span>·<span>사운드는 음소거로 시작합니다</span>·
+          <span>{dateKey}</span>·
           <button className="underline" onClick={() => setUi({ helpOpen: true })}>
-            단축키
+            게임 방법
           </button>
         </div>
       </div>
@@ -157,7 +158,7 @@ export function App() {
     <LayoutContext.Provider value={stage.mode}>
       <div className="flex h-full w-full items-center justify-center overflow-hidden">
         <div
-          className="relative overflow-hidden bg-paper"
+          className={`stage relative overflow-hidden bg-paper ${mobile ? 'portrait' : 'wide'} ${stage.height < 1460 ? 'short' : ''}`}
           style={{ width: stage.width, height: stage.height, transform: `scale(${stage.scale})`, transformOrigin: 'center', flex: 'none' }}
         >
           <div className="absolute inset-0">

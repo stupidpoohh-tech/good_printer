@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
-import { MAX_COPIES, RESULT_SHOW_SECONDS, type ResultView } from '../state/gameMachine';
+import { MAX_COPIES, type ResultView } from '../state/gameMachine';
 import { FORMS, getForm } from '../data/forms';
-import { buildMatchRows, formatWon, lackingToner, pagesOf, tonerUsage } from '../utils/scoring';
+import { TONER_REFILL_COST, buildMatchRows, formatWon, lackingToner, pagesOf, tonerUsage } from '../utils/scoring';
 import { MiniDoc } from './MiniDoc';
 import { StapleGauge } from './StapleGauge';
 import { Sprite } from './Sprite';
@@ -37,32 +38,28 @@ function Seg<T extends string>({ value, options, onChange, hotkey, label, grow =
 const TONER_COLORS: Record<TonerChannel, string> = { c: '#00B7FF', m: '#FF4FA0', y: '#FFD23F', k: '#2B2118' };
 
 function TonerGauge() {
+  const [open, setOpen] = useState(false);
   const toner = useGame((g) => g.toner);
   const settings = useGame((g) => g.settings);
   const dispatch = useGameStore((s) => s.dispatch);
   const lacking = settings.formId ? lackingToner(toner, tonerUsage(settings)) : [];
+  const channels = Object.keys(TONER_COLORS) as TonerChannel[];
   return (
-    <div className="flex flex-col gap-[3px]">
-      <div className="whitespace-nowrap text-[11px] font-bold text-ink-soft" title="카트리지를 클릭하면 ₩2,000에 교체">토너 · 클릭=교체</div>
-      <div className="flex h-[34px] items-end gap-[5px]">
-        {(Object.keys(TONER_COLORS) as TonerChannel[]).map((ch) => {
-          const v = Math.max(0, toner[ch]);
-          const low = v < 20 || lacking.includes(ch);
-          return (
-            <button
-              key={ch}
-              type="button"
-              onClick={() => dispatch({ type: 'REFILL_TONER', channel: ch })}
-              className={`relative h-full w-[22px] overflow-hidden rounded-[6px] border-[2.5px] border-ink bg-paper ${low ? 'anim-bob' : ''}`}
-              title={`${ch.toUpperCase()} ${Math.round(v)}% — 클릭하여 교체`}
-            >
-              <div className="absolute inset-x-0 bottom-0" style={{ height: `${v}%`, background: TONER_COLORS[ch] }} />
-              <span className={`absolute inset-x-0 top-0 text-[10px] font-black ${ch === 'k' && v > 85 ? 'text-paper' : ''}`}>{ch.toUpperCase()}</span>
-              {low && <span className="absolute inset-x-0 bottom-0 text-[11px] font-black text-alert">!</span>}
-            </button>
-          );
-        })}
-      </div>
+    <div className="ink-supply">
+      <button className="supply-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{lacking.length ? '토너 부족' : '토너'}</span>
+        {channels.map(ch => <i key={ch} style={{background: 'linear-gradient(to top,' + TONER_COLORS[ch] + ' ' + toner[ch] + '%,white 0)'}} />)}
+      </button>
+      {open && <>
+        <button className="supply-back" aria-label="토너 관리 닫기" onClick={() => setOpen(false)} />
+        <div className="supply-menu">
+          <div>토너 교체 · 개당 {formatWon(TONER_REFILL_COST)} <button onClick={() => setOpen(false)}>닫기</button></div>
+          {channels.map(ch => <button key={ch} disabled={toner[ch] >= 99.5}
+            onClick={() => {dispatch({type:'REFILL_TONER', channel:ch}); setOpen(false)}}>
+            <i style={{background:TONER_COLORS[ch]}} />{ch.toUpperCase()} {Math.floor(toner[ch])}% 교체
+          </button>)}
+        </div>
+      </>}
     </div>
   );
 }
@@ -106,42 +103,22 @@ function SettingsStrip() {
       type="button"
       onClick={() => dispatch({ type: 'PRINT' })}
       className={`btn ml-auto h-[52px] flex-col gap-0 text-[17px] ${mobile ? 'w-[190px]' : 'w-[118px]'} ${canPrint ? 'btn-primary' : ''}`}
-      aria-disabled={!canPrint}
+      disabled={!canPrint}
     >
-      {phase === 'SPOOLING' ? '인쇄 중…' : '인쇄 시작'}
+      {phase === 'SPOOLING' ? '인쇄 중…' : phase === 'STAPLING' ? '↓ 제본 대기' : '인쇄 시작'}
       <span className={`hint-key text-[10px] font-bold ${canPrint ? 'text-white/80' : 'text-ink-soft'}`}>Enter</span>
     </button>
   );
 
-  if (mobile) {
-    // 2단: 1행 색상·면·용지 / 2행 부수·초기화·토너·인쇄
-    return (
-      <div className="panel flex flex-col gap-3 px-3 pb-3 pt-3">
-        <span className="panel-title">복합기 설정</span>
-        <div className="flex items-end gap-3">
-          {color}
-          {duplex}
-          {paper}
-        </div>
-        <div className="flex items-end gap-3">
-          {copies}
-          {reset}
-          <TonerGauge />
-          {print}
-        </div>
-      </div>
-    );
-  }
   return (
-    <div className="panel flex items-end gap-3 px-3 pb-3 pt-3">
-      <span className="panel-title">복합기 설정</span>
-      {color}
-      {duplex}
-      {paper}
-      {copies}
-      {reset}
-      <TonerGauge />
-      {print}
+    <div className="console-deck">
+      <div className="switch-bank">{color}{duplex}{paper}{copies}</div>
+      <div className="command-bank">
+        <div className="lcd" aria-live="polite">
+          <i />{phase === 'STAPLING' ? '중앙에 맞춰 찍으세요' : phase === 'SPOOLING' ? '출력 중' : s.formId ? getForm(s.formId).name + ' · ' + s.copies + '부' : '서식을 선택하세요'}
+        </div>
+        {reset}{print}
+      </div>
     </div>
   );
 }
@@ -159,7 +136,7 @@ function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
       aria-pressed={selected}
     >
       <span className="kbd absolute left-1 top-1">{index + 1}</span>
-      {sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[100px] w-[72px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.6 : 0.3} />}
+      <div className="doc-thumb">{sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[100px] w-[72px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.6 : 0.3} />}</div>
       <span className={`mt-[3px] w-full whitespace-nowrap text-center font-bold leading-tight tracking-tight ${fill ? 'mt-[6px] text-[15px]' : 'text-[11.5px]'}`}>{form.name}</span>
     </button>
   );
@@ -167,8 +144,8 @@ function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
 
 function FormTray() {
   return (
-    <div className="panel grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-[10px] px-3 pb-3 pt-5" aria-label="서식 선택 트레이">
-      <span className="panel-title">서식 선택</span>
+    <div className="paper-rack grid min-h-0 flex-1 grid-cols-4 grid-rows-2 gap-[10px] px-3 pb-3 pt-5" aria-label="서식 선택 트레이">
+      
       {FORMS.map((_, i) => (
         <FormCard key={i} index={i} fill />
       ))}
@@ -243,10 +220,10 @@ function MatchResult({ view, compact }: { view: ResultView; compact: boolean }) 
 /** 출력이 끝난 직후 잠깐 뜨는 결과 카드. 터치는 아래 서식 카드로 통과합니다. */
 function ResultOverlay() {
   const view = useGame((g) => g.resultView);
-  const visible = useGame((g) => !!g.resultView && g.clock - g.resultShownAt < RESULT_SHOW_SECONDS);
+  const visible = useGame((g) => g.phase === 'SETTLEMENT');
   if (!view || !visible) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+    <div className="match-layer absolute inset-0 z-20 flex items-center justify-center">
       <div className="panel flex w-[600px] max-w-[96%] flex-col px-4 pb-3 pt-3 shadow-[0_8px_0_rgba(0,0,0,0.15)]">
         <MatchResult view={view} compact />
       </div>
@@ -267,7 +244,7 @@ function Notice() {
 /** 서식 선택 + 결과 카드·알림이 겹쳐 뜨는 영역 */
 function FormArea() {
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="rack-wrap relative flex min-h-0 flex-1 flex-col">
       <FormTray />
       <ResultOverlay />
       <Notice />
@@ -289,7 +266,7 @@ function OutputTray() {
 
   return (
     <div
-      className={`panel flex h-[128px] items-center gap-5 px-4 pt-2 ${phase === 'STAPLING' ? 'cursor-pointer' : ''}`}
+      className={`outlet ${phase === 'STAPLING' ? 'hit-now' : ''} flex h-[128px] items-center gap-5 px-4 pt-2 ${phase === 'STAPLING' ? 'cursor-pointer' : ''}`}
       aria-label="출력 배출구"
       // 게이지 타격은 클릭보다 지연이 적은 pointerdown 으로 (패널 전체가 타격 영역)
       onPointerDown={(e) => {
@@ -298,7 +275,7 @@ function OutputTray() {
         dispatch({ type: 'STAPLE_HIT' });
       }}
     >
-      <span className="panel-title">출력 배출구 &amp; 스테이플러</span>
+      
       <div className="flex flex-col">
         <div className="text-[12px] font-black text-ink-soft">출력물 {phase === 'SPOOLING' && <span className="text-blue">· 스풀링…</span>}</div>
         <div className={`relative mt-1 h-[86px] overflow-hidden ${mobile ? 'w-[180px]' : 'w-[200px]'} rounded-[10px] border-[3px] border-ink bg-[#222]`}>
@@ -312,28 +289,30 @@ function OutputTray() {
         </div>
       </div>
       <div className="ml-auto">
-        <StapleGauge width={mobile ? 330 : 340} />
+        <StapleGauge width={mobile ? 338 : 360} />
       </div>
     </div>
   );
 }
 
-/** 모바일(세로): 설정(2단) → 서식 선택(2단) → 배출구. 결과는 출력 후 서식 영역 위에 잠깐 표시 */
+
 export function MobileWorkspace() {
-  return (
-    <section className="relative flex min-h-0 flex-1 flex-col gap-[15px] px-3 pb-[10px] pt-[16px]" aria-label="복합기 워크스페이스">
-      <SettingsStrip />
-      <FormArea />
-      <OutputTray />
-    </section>
-  );
+  return <CopierWorkspace />;
 }
 
 export function CopierWorkspace() {
+  const busy = useGame(g => g.phase === 'SPOOLING' || g.phase === 'STAPLING');
   return (
-    <section className="flex h-[646px] w-[806px] flex-col gap-[16px] pt-[4px]" aria-label="복합기 워크스페이스">
-      <SettingsStrip />
+    <section className="printer" aria-label="복합기 워크스페이스">
+      <div className="machine-rail">
+        <strong>GP<span>–</span>01</strong>
+        <i className={busy ? 'busy' : ''} />
+        <span>서식 선택</span>
+        <div className="vents" />
+        <TonerGauge />
+      </div>
       <FormArea />
+      <SettingsStrip />
       <OutputTray />
     </section>
   );
