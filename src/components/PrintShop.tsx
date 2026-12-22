@@ -43,16 +43,22 @@ function Counter() {
   const paid=useGame(g=>g.phase==='SETTLEMENT'?g.settlement:null);
   const notice=useGame(g=>g.notice);
   const ratio=order?Math.max(0,order.patience/order.patienceMax):0;
-  const request=order && [getForm(order.formId).name+' '+order.copies+'부 부탁해요!',
-    [order.color==='color'?'컬러':'',order.paper==='A3'?'A3':order.paper==='special'?'특수용지':'',order.duplex==='duplex'?'양면':''].filter(Boolean).join(' · '),
+  const request=order && [order.speech.split('부 부탁드려요.')[0]+'부 부탁해요!',
+    [order.color==='color'?'컬러':'',order.paper==='A3'?'A3':order.paper==='special'?'특수용지':'',order.duplex==='duplex'?'양면으로요.':''].filter(Boolean).join(' · '),
     order.staple?'위에 스테이플러도 콕 찍어 주세요.':''].filter(Boolean);
   return <section aria-label="출력 가게" className="shop-scene">
     <div className="shop-picture">
       <svg viewBox="16 96 928 823" preserveAspectRatio="none" aria-hidden="true">
         <image href={ART} width="1671" height="941"/>
-        <path fill="white" d="M18 96H944V402H640V520H472V403H401V380H330V190H18Z"/>
-        <path fill="white" d="M330 188H229V101H330Z"/>
-        <path fill="white" d="M335 377H393L406 403H582V360H335Z"/>
+        {/* Keep the clerk silhouette where the sample speech crossed its ear. */}
+        <path fill="white" d="M320 96H944V403H644V510H555V416H401V375H320Z"/>
+        <path fill="white" d="M327 367H435V414H401V384H327Z"/>
+        <path fill="black" d="M354 406V396H357V388H362V383H368V379H387V381H394V386H398V393H402V415H354Z"/>
+        {!title && !order && <g>
+          <path fill="white" d="M480 697H500L516 656V621H542L570 571H639L672 575L696 589L743 620L779 673V722H827V904H480Z"/>
+          <path stroke="#111" strokeWidth="5" fill="white" d="M514 624H588L617 669V714H478M478 693H617M588 624V714M480 854H830"/>
+          <path stroke="#111" strokeWidth="4" fill="white" d="M653 570V636H719V646H731V635H733M653 588H708M653 611H726M674 595H695"/>
+        </g>}
       </svg>
     </div>
     {!title && <div key={order?.id??0} className="shop-bubble anim-pop" aria-live="polite">
@@ -81,7 +87,7 @@ function Shelf() {
   return <section className="shop-shelf" aria-label="서식 선택">
     <h2>서식 선택</h2>
     <button className="second-shelf" onClick={()=>setMore(!more)}>{more?'‹ 기본 서식':'다른 서식 ›'}</button>
-    <div className="reams">
+    <div className={more?'reams alternate':'reams'}>
       {forms.map(f=>{
         const n=MAIN_FORMS.findIndex(m=>m.id===(f.trapOf??f.id));
         return <button key={f.id} title={f.name+' ('+(FORMS.indexOf(f)+1)+')'} aria-pressed={selected===f.id}
@@ -146,6 +152,7 @@ function Output() {
   const phase=useGame(g=>g.phase);
   const staple=useGame(g=>g.staple);
   const dispatch=useGameStore(s=>s.dispatch);
+  const showPaper=useGame(g=>!!g.job || (g.phase==='SETTLEMENT' && !!g.resultView?.job));
   const on=phase==='STAPLING' && !!staple;
   const pos=on?gaugePosition(staple.t,staple.speed):.57;
   const point=(t:number,r:number)=>{
@@ -156,7 +163,7 @@ function Output() {
   const hit=()=>dispatch({type:'STAPLE_HIT'});
   return <button className={'shop-output '+(on?'strike':'')} disabled={!on} aria-label="스테이플 찍기"
     onPointerDown={e=>{if(on){e.preventDefault();hit()}}} onClick={e=>{if(!e.detail)hit()}}>
-    <div className="slot">{(on||phase==='SPOOLING'||phase==='SETTLEMENT') && <Art className="paper-out" box="976 705 200 122"/>}</div>
+    <div className="slot">{showPaper && <Art className="paper-out" box="976 705 200 122"/>}</div>
     <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
       <g textAnchor="middle" fontSize="22" fontWeight="900"><text x="43" y="48">GOOD</text><text x="150" y="28">PERFECT</text><text x="257" y="48">GOOD</text></g>
       <g stroke="#111" strokeWidth="4"><path d={shape(0,1)} fill="white"/>

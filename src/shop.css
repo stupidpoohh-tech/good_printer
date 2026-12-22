@@ -116,3 +116,27 @@
 .portrait.short .shop-intro .shop-bubble {top:11%;padding:7px}
 .portrait.short .shop-line {bottom:10%}
 .portrait.short .shop-intro .open-shop {margin-top:4px}
+
+.shop-shelf:after {content:'';position:absolute;top:-4px;left:-3px;width:11px;height:13px;border-left:3px solid;transform:skew(-29deg);pointer-events:none}
+.reams.alternate button {width:29%}
+.shop-output {border-top:1px solid;border-bottom:2px solid}
+.shop-machine .drawer {position:relative;top:-1px}
+.shop-scene .shop-bubble {min-height:164px;display:flex;flex-direction:column;justify-content:center}
+.shop-bubble b {font-weight:800}
+.shop-tags {font-size:18px}
+.shop-tags span {padding-inline:5px}
+.shop-machine .options button:active,.shop-machine .readout:active {transform:translateY(2px)}
+.shop-output.strike .stapler span {animation:stamp-ready .65s alternate infinite steps(2)}
+@keyframes stamp-ready {to{transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.shop-output.strike .stapler span{animation:none}}
+.portrait .shop-scene .shop-bubble {min-height:145px}
+.portrait .shop-tags {font-size:19px}
+.portrait .shop-controls {padding-inline:20px}
+.portrait .options {grid-template-columns:1fr 1fr 1.36fr 1.04fr;gap:8px}
+.portrait .readout {font-size:20px}
+.portrait.short .shop-picture {height:111%;top:-10%}
+.portrait.short .shop-line {bottom:12%}
+.portrait.short .shop-intro .shop-bubble {left:35%;top:10.5%}
+.portrait.short .shop-intro h1 {display:none}
+.portrait.short .shop-scene .shop-bubble {font-size:23px;min-height:130px}
+.portrait .shop-note {font-size:20px}
