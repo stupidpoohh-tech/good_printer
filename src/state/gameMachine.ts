@@ -276,7 +276,7 @@ function readyGauge(day:number):StapleState {
 
 function bind(s:GameState,outcome:StapleOutcome):GameState {
   const [work,...tray]=s.tray;
-  return settle({...s,tray,staple:tray.length?readyGauge(s.day):null,pins:s.pins-1},work,outcome);
+  return settle({...s,tray,notice:s.notice?.text.startsWith('빗나감')?null:s.notice,staple:tray.length?readyGauge(s.day):null,pins:s.pins-1},work,outcome);
 }
 
 function finishDay(s: GameState): GameState {

@@ -170,3 +170,14 @@ describe('추가 요청과 소모품',()=>{
     expect(run(s,{type:'RELOAD_PINS'}).pins).toBe(5);
   });
 });
+
+it('제본 재시도 성공 시 이전 빗나감 알림 제거',()=>{
+  let s=configureFor(tickFor(started(),7));
+  s=run({...s,active:{...s.active!,staple:true}},{type:'PRINT'});
+  s=tickFor(s,s.spool!.duration+.01);
+  s=run({...s,staple:{...s.staple!,t:0}},{type:'STAPLE_HIT'});
+  expect(s.notice?.text).toContain('빗나감');
+  s=run({...s,staple:{...s.staple!,t:.5/s.staple!.speed}},{type:'STAPLE_HIT'});
+  expect(s.notice).toBeNull();
+  expect(s.settlement?.staple?.result).toBe('PERFECT');
+});
