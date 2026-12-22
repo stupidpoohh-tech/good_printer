@@ -30,6 +30,8 @@ export interface CustomerDef {
 }
 
 export interface Order {
+  urgent?: boolean;
+  revised?: boolean;
   id: number;
   customer: CustomerDef;
   formId: FormId;

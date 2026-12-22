@@ -11,7 +11,8 @@ export function useGameLoop() {
     const loop = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      useGameStore.getState().dispatch({ type: 'TICK', dt });
+      const store = useGameStore.getState();
+      if (!store.ui.helpOpen) store.dispatch({ type: 'TICK', dt });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -78,12 +79,13 @@ export function useKeyboard() {
 
       if (k === ' ') {
         e.preventDefault();
-        if (game.phase === 'STAPLING') dispatch({ type: 'STAPLE_HIT' });
+        if (!e.repeat && !game.pins) dispatch({type:'RELOAD_PINS'});
+        else if (!e.repeat && game.staple) dispatch({ type: 'STAPLE_HIT' });
         return;
       }
       if (k === 'Enter') {
         e.preventDefault();
-        dispatch({ type: 'PRINT' });
+        if (!e.repeat) dispatch({ type: 'PRINT' });
         return;
       }
       const n = Number.parseInt(k, 10);

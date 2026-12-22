@@ -51,14 +51,15 @@ describe('상태 머신', () => {
     s = run(s, { type: 'PRINT' });
     expect(s.phase).toBe('SPOOLING');
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
-    expect(s.job?.formId).toBe(s.active!.formId);
+    expect(s.job?.formId).toBe(s.printing!.formId);
+    expect(s.active).toBeNull();
   });
 
   it('결과는 다음 주문 설정을 시작하면 내려감', () => {
     let s = configureFor(tickFor(started(), 1.2));
     s = run(s, { type: 'PRINT' });
     expect(s.resultView).toBeNull();
-    s = tickFor(s, 1.05);
+    s = tickFor(s, s.spool!.duration+.02);
     if (s.phase === 'STAPLING') s = run(s, { type: 'STAPLE_HIT' }, { type: 'STAPLE_HIT' }, { type: 'STAPLE_HIT' });
     expect(s.resultView).not.toBeNull();
     s = tickFor(s, 1.6);
@@ -76,18 +77,20 @@ describe('상태 머신', () => {
   it('스풀링 → (스테이플) → 정산 → 다음 주문', () => {
     let s = configureFor(tickFor(started(), 1.2));
     const needsStaple = s.active!.staple;
-    s = tickFor(run(s, { type: 'PRINT' }), 1.05);
+    const original=s.active!;
+    s=run(s,{type:'PRINT'});
+    s=tickFor(s,s.spool!.duration+.02);
     if (needsStaple) {
       expect(s.phase).toBe('STAPLING');
       // 게이지가 PERFECT 구간(0.5)에 올 때까지 진행
       while (Math.abs(((s.staple!.t * s.staple!.speed) % 2) - 0.5) > 0.03) s = gameReducer(s, { type: 'TICK', dt: 0.01 });
       s = run(s, { type: 'STAPLE_HIT' });
     }
-    expect(s.phase).toBe('SETTLEMENT');
+    expect(s.settlementTimer).toBeGreaterThan(0);
     expect(s.settlement?.tags).toEqual([]);
     // 출력이 끝난 뒤에만 매칭 결과가 생김
-    expect(s.resultView?.result.orderId).toBe(s.active!.id);
-    expect(s.resultView?.job?.formId).toBe(s.active!.formId);
+    expect(s.resultView?.result.orderId).toBe(original.id);
+    expect(s.resultView?.job?.formId).toBe(original.formId);
     expect(s.revenue).toBeGreaterThan(0);
     s = tickFor(s, 1.6);
     expect(['ORDER_ACTIVE', 'CONFIGURING']).toContain(s.phase);
@@ -116,5 +119,36 @@ describe('상태 머신', () => {
     const s = run(started(), { type: 'REFILL_TONER', channel: 'm' });
     expect(s.toner.m).toBe(100);
     expect(s.costs).toBe(2000);
+  });
+});
+
+describe('주문 대기와 병행 작업',()=>{
+  it('주문별 설정 보존',()=>{
+    let s=configureFor(tickFor(started(),7));
+    const draft=s.settings;
+    expect(s.queue.length).toBe(2);
+    s=run(s,{type:'PICK',id:2},{type:'ADJUST_COPIES',delta:2},{type:'PICK',id:1});
+    expect(s.settings).toEqual(draft);
+  });
+  it('다음 작업 인쇄 중 첫 작업을 제본',()=>{
+    let s=configureFor(tickFor(started(),7));
+    s=run({...s,active:{...s.active!,staple:true}},{type:'PRINT'});
+    s=tickFor(s,s.spool!.duration+.1);
+    s=run(configureFor(s),{type:'PRINT'});
+    expect(s.tray[0].order.id).toBe(1);
+    s=run({...s,staple:{...s.staple!,t:.5/s.staple!.speed}},{type:'STAPLE_HIT'});
+    expect(s.tray.length).toBe(0);
+    expect(s.printing?.id).toBe(2);
+    expect(s.active?.id).toBe(3);
+    expect(s.log[0].orderId).toBe(1);
+  });
+  for(const runs of [3,9]) it('인쇄 중단과 재개 '+runs,()=>{
+    let s=run({...configureFor(tickFor(started(),7)),runs},{type:'PRINT'});
+    s=tickFor(s,s.spool!.duration*.6);
+    expect(s.fault).toBe(runs===3?'jam':'paper');
+    expect(tickFor(s,1).spool).toEqual(s.spool);
+    s=tickFor(run(s,{type:'FIX',fault:s.fault!}),7);
+    expect(s.spool).toBeNull();
+    expect(s.tray.length+s.log.length).toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { tonerUsage } from '../utils/scoring';
 import { it } from 'vitest';
 import { createInitialState, gameReducer, type GameState } from './gameMachine';
 
@@ -5,11 +6,13 @@ function playDay(day: number, thinkTime: number) {
   let s: GameState = gameReducer(createInitialState(), { type: 'START_DAY', day, dateKey: '2026-12-21' });
   let waited = 0;
   for (let i = 0; i < 4000 && s.phase !== 'DAY_END'; i++) {
-    if ((s.phase === 'ORDER_ACTIVE' || s.phase === 'CONFIGURING') && s.active) {
+    if(s.fault) s=gameReducer(s,{type:'FIX',fault:s.fault});
+    if(!s.pins) s=gameReducer(s,{type:'RELOAD_PINS'});
+    if(s.active) {
       waited += 0.1;
-      if (waited >= thinkTime) {
+      if (waited >= thinkTime && !s.spool && s.tray.length<3) {
         const o = s.active;
-        for (const ch of ['c', 'm', 'y', 'k'] as const) if (s.toner[ch] < 15) s = gameReducer(s, { type: 'REFILL_TONER', channel: ch });
+        for (const ch of ['c', 'm', 'y', 'k'] as const) if (s.toner[ch] < tonerUsage(o)[ch]) s = gameReducer(s, { type: 'REFILL_TONER', channel: ch });
         s = gameReducer(s, { type: 'SELECT_FORM', formId: o.formId });
         s = gameReducer(s, { type: 'SET_COLOR', color: o.color });
         s = gameReducer(s, { type: 'SET_DUPLEX', duplex: o.duplex });

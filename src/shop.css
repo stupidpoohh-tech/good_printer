@@ -140,3 +140,64 @@
 .portrait.short .shop-intro h1 {display:none}
 .portrait.short .shop-scene .shop-bubble {font-size:23px;min-height:130px}
 .portrait .shop-note {font-size:20px}
+
+/* Keep the original shop above a rail of selectable, numbered slips. */
+.counter-stage{height:100%;position:relative;overflow:hidden}
+.open-counter{display:grid;grid-template-rows:minmax(0,1fr) 119px}
+.open-counter .shop-picture{height:115%;top:-10%}
+.open-counter .shop-bubble{top:3%;left:33%;width:64%;padding:12px 16px;min-height:0;font-size:22px}
+.open-counter .shop-bubble small{font-size:15px;color:#444;margin-bottom:4px}
+.open-counter .shop-tags{margin-top:7px;gap:4px;font-size:17px}
+.open-counter .shop-bubble:before{height:42px}
+.open-counter .shop-bubble:after{height:35px}
+.animal-line,.guest{position:absolute;bottom:1%;display:flex;align-items:end}
+.guest{left:51%;width:35%;height:48%;animation:step-in .32s steps(5)}
+.guest svg,.animal-line svg{width:100%;height:100%;overflow:hidden}
+.animal-line{width:53%;height:28%;left:0;flex-direction:row-reverse;align-items:flex-end}
+.animal-line button{position:relative;width:26%;flex:none;height:85%;animation:step-in .42s steps(6);margin-right:-1%}
+.animal-line span,.bound-number{position:absolute;border:2px solid;background:white;line-height:1.2;padding:1px 6px;white-space:nowrap;border-radius:6px;font-weight:900}
+.animal-line span{bottom:94%;left:50%;transform:translateX(-50%);font-size:15px}
+.animal-line .restless{animation:impatient .45s steps(2) infinite}
+.restless span,.slips .hurry{color:#a72918}
+@keyframes step-in{from{opacity:0;transform:translateX(-48px)}to{opacity:1;transform:none}}
+@keyframes impatient{50%{transform:translateY(-5px)}}
+.slips{display:flex;align-items:center;gap:5px;background:#f6f5ef;border-top:3px solid #111;padding:7px 8px 5px;position:relative}
+.slips:before{content:"";position:absolute;inset:15px 0 auto;height:6px;background:#111}
+.slips>span{margin:auto;color:#666;font-size:17px}
+.slips button{position:relative;flex:0 0 calc((100% - 20px)/5);min-width:0;background:white;border:2px solid #111;border-bottom:2px dashed #111;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:2px 1px 9px;height:100%;font-size:17px;line-height:1.17;box-shadow:2px 2px #aaa;animation:slip-in .22s steps(4)}
+@keyframes slip-in{from{transform:translateY(-12px)}}
+.slips button[aria-pressed=true]{border-style:solid;outline:2px solid black;transform:translateY(-4px)}
+.slips b{width:100%;display:flex;align-items:center;gap:5px;justify-content:center}
+.slips b svg{height:35px;width:35px;background:white}
+.slips button[aria-pressed=true] b{background:#111;color:#fff}
+.slips small{font-size:14px;letter-spacing:-.06em;white-space:nowrap}
+.slips i{position:absolute;bottom:1px;left:0;height:5px;background:currentColor}
+.paid-slip,.shop-note{position:absolute;left:2%;bottom:auto;top:3%;max-width:30%;padding:7px;background:white;color:#111;border:2px solid;font-size:18px;line-height:1.15;border-radius:7px;text-align:center}
+.shop-note{top:18%;background:#111;color:#fff;border-color:#111}
+.press-progress{position:absolute;z-index:2;top:4%;left:14%;width:72%;background:white;border:3px solid;padding:7px 14px;text-align:center;font-size:19px;line-height:1.25;border-radius:9px}
+.press-progress div{height:8px;border:1px solid;margin-top:4px}
+.press-progress i{display:block;background:black;height:100%}
+.press-progress.jammed{padding:0;border-color:#111;background:#111;color:white}
+.jammed button{width:100%;padding:13px 0;font-weight:900}
+.bound-number{bottom:0;left:0;z-index:1;font-size:16px}
+.portrait .open-counter{grid-template-rows:minmax(0,1fr) 128px}
+.stage.portrait .open-counter .shop-picture{height:120%;top:-15%}
+.stage.portrait .open-counter .shop-bubble{top:1%;min-height:0;left:34%;width:65%;font-size:23px;padding:6px 10px}
+.portrait .open-counter .shop-bubble small{font-size:17px}
+.portrait .open-counter .shop-tags{font-size:19px;margin-top:4px}
+.portrait .open-counter .shop-bubble:before{height:24px}
+.portrait .open-counter .shop-bubble:after{height:19px}
+.portrait .slips button{font-size:19px}
+.portrait .slips small{font-size:16px;white-space:normal;line-height:1}
+.portrait .slips b svg{height:39px;width:39px}
+.portrait .animal-line span,.portrait .bound-number{font-size:19px}
+.portrait .press-progress{top:2%;font-size:25px}
+.portrait .shop-note,.portrait .paid-slip{font-size:20px}
+.portrait.short .open-counter{grid-template-rows:minmax(0,1fr) 109px}
+.portrait.short .slips button{font-size:18px}
+.portrait.short .slips b svg{height:29px;width:29px}
+.stage.portrait.short .open-counter .shop-bubble{font-size:21px}
+.portrait.short .open-counter .shop-tags{font-size:17px}
+.portrait.short .press-progress{font-size:22px}
+.portrait.short .jammed button{padding:9px}
+@media(prefers-reduced-motion:reduce){.animal-line button,.guest,.slips button,.animal-line .restless{animation:none}}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useGame, useGameStore } from './state/store';
 import { useFxSounds, useGameLoop, useKeyboard } from './state/hooks';
 import { LayoutContext, useStageLayout } from './state/layout';
-import { ART, PrintShop } from './components/PrintShop';
+import { ART, PETS, PrintShop } from './components/PrintShop';
 import './shop.css';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { getBestByDay, getUnlockedDay } from './utils/api';
@@ -40,11 +40,11 @@ function HelpModal() {
           ))}
         </div>
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-ink-soft">
-          <li>설정은 인쇄할 때마다 기본값(흑백·단면·A4·1부)으로 돌아갑니다. 바뀐 것만 조정하세요.</li>
-          <li>인쇄 중(스풀링)에도 다음 손님 설정을 미리 준비할 수 있습니다.</li>
-          <li>스테이플 주문은 게이지 중앙에 맞춰 배출구를 누르세요. 첫 실수는 무료이며 3회 실패하면 제본 오류입니다.</li>
-          <li>선반의 ‘다른 서식’에서 구양식·영문·메모를 볼 수 있습니다.</li>
-          <li>결과는 손님 말풍선에 표시됩니다. 선택한 서식과 부수가 적힌 창을 누르면 설정이 초기화됩니다.</li>
+          <li>주문서나 동물을 누르면 순서를 바꿀 수 있어요. 입력한 설정은 주문별로 기억합니다.</li>
+          <li>인쇄 중에는 다음 주문을 준비하세요. 제본은 앞에서부터 차례대로, 배출구에는 최대 3건까지 쌓입니다.</li>
+          <li>바늘이 중앙에 오면 배출구를 누르세요. 3회 실패하면 제본 오류입니다. 심이 떨어지면 같은 자리를 눌러 보충하세요.</li>
+          <li>용지 경고는 복합기 위쪽을 눌러 해결하세요. 긴급 주문은 정확히 처리하면 팁 500원이 추가됩니다. 부수 변경에도 주의하세요.</li>
+          <li>CMYK로 토너를 교체하고, 서식명 옆 ↺로 설정을 초기화합니다. 영업 종료 시 선택한 주문과 진행 중인 일만 마무리하세요.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
           닫기
@@ -141,6 +141,8 @@ export function App() {
     art.onload = () => setReady(true);
     art.onerror = () => setReady(true);
     art.src = ART;
+    const pets = new Image();
+    pets.src = PETS;
   }, []);
 
   return (
