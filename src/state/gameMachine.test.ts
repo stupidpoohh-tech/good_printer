@@ -370,7 +370,8 @@ describe('접수와 수령',()=>{
     const wrong=run(s,{type:'HANDOFF',id:2,recipient:3});
     expect(wrong.ready).toEqual(s.ready);
     expect(wrong.log.length).toBe(0);
-    s=run(s,{type:'HANDOFF',id:2,recipient:2});
+    s=run(wrong,{type:'HANDOFF',id:2,recipient:2});
+    expect(s.notice).toBeNull();
     expect(s.ready.map(r=>r.order.bay)).toEqual([0,2]);
     expect(s.settlement?.orderId).toBe(2);
     expect(run(configureFor(withActive({},s)),{type:'PRINT'}).printing?.bay).toBe(1);

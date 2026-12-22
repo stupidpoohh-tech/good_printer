@@ -421,6 +421,7 @@ function settle(s: GameState, item: Ready): GameState {
     tips: s.tips + result.tip,
     costs: s.costs + result.cost,
     stats,
+    notice: s.notice?.text.includes('손님에게 건네주세요') ? null : s.notice,
     settlement: result,
     settlementTimer: SETTLEMENT_DURATION,
     resultView: { order, job, result },

@@ -168,7 +168,7 @@
 @keyframes slip-in{from{transform:translateY(-12px)}}
 .slips button[aria-pressed=true]{border-style:solid;outline:2px solid black;transform:translateY(-4px)}
 .slips b{width:100%;display:flex;align-items:center;gap:5px;justify-content:center}
-.slips b svg{height:35px;width:35px;background:white}
+.slips b>svg{height:35px;width:35px;background:white}
 .slips button[aria-pressed=true] b{background:#111;color:#fff}
 .slips small{font-size:14px;letter-spacing:-.06em;white-space:nowrap}
 .slips i{position:absolute;bottom:1px;left:0;height:5px;background:currentColor}
@@ -189,13 +189,13 @@
 .portrait .open-counter .shop-bubble:after{height:19px}
 .portrait .slips button{font-size:19px}
 .portrait .slips small{font-size:16px;white-space:normal;line-height:1}
-.portrait .slips b svg{height:39px;width:39px}
+.portrait .slips b>svg{height:39px;width:39px}
 .portrait .animal-line span,.portrait .bound-number{font-size:19px}
 .portrait .press-progress{top:2%;font-size:25px}
 .portrait .shop-note,.portrait .paid-slip{font-size:20px}
 .portrait.short .open-counter{grid-template-rows:minmax(0,1fr) 109px}
 .portrait.short .slips button{font-size:18px}
-.portrait.short .slips b svg{height:29px;width:29px}
+.portrait.short .slips b>svg{height:29px;width:29px}
 .stage.portrait.short .open-counter .shop-bubble{font-size:21px}
 .portrait.short .open-counter .shop-tags{font-size:17px}
 .portrait.short .press-progress{font-size:22px}
@@ -210,7 +210,7 @@
 .slips.crowded button{flex:1 1 0}
 .slips.crowded button[aria-pressed=true]{flex:1.45 1 0}
 .slips.crowded button b{gap:1px;white-space:nowrap}
-.slips.crowded button b svg{width:28px;height:28px;min-width:0}
+.slips.crowded button b>svg{width:28px;height:28px;min-width:0}
 .slips.crowded button strong,.slips.crowded button small{font-size:14px;white-space:normal;line-height:1.04;word-break:keep-all;text-align:center}
 .slips.crowded button em{font-size:15px}
 .counter-feedback{position:absolute;left:1.6%;top:3%;width:30%;display:grid;gap:6px;pointer-events:none;z-index:2}
@@ -352,7 +352,7 @@
 .intro-door small{font-size:11px;letter-spacing:.12em;font-weight:900}
 .intro-clerk{position:absolute;left:38%;bottom:16%;width:24%;height:66%;transform:translateX(-160%);opacity:0;transition:transform .6s steps(6),opacity .2s steps(2)}
 .intro-clerk.in{transform:none;opacity:1}
-.intro-clerk svg{width:100%;height:100%}
+.intro-clerk>svg{width:100%;height:100%}
 .intro-clerk .badge{position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);background:white;border:3px solid #111;border-radius:7px;padding:1px 10px;font-size:15px;font-weight:900;white-space:nowrap}
 .intro-copier{position:absolute;right:6.5%;bottom:37.6%;width:23%;height:40%}
 .intro-desk{position:absolute;right:4%;bottom:22%;width:30%;height:16%;border:4px solid #111;border-bottom:0;background:white;box-shadow:inset 0 14px 0 white,inset 0 18px 0 #111}
@@ -542,14 +542,14 @@ body[data-dragging=doc] .customer-drop,body[data-dragging=glass] .customer-drop{
 
 /* The upper floor is a counter. The three marked bays stay assigned from print to pickup. */
 .stage .open-counter .counter-stage{container-type:size;isolation:isolate;background:#fff}
-.stage .open-counter .counter-stage .shop-picture{left:-12%;width:112%;height:110%;top:-17%}
+.stage .open-counter .counter-stage .shop-picture{left:0;width:100%;height:100%;top:0}
 .desk{position:absolute;inset:54% 0 0;border-top:4px solid;background:linear-gradient(#fff 0 30%,#111 30% 31.5%,#f5f4ef 31.5% 36%,#111 36% 37.5%,#fff 37.5% 88%,#141414 88% 89%,#fff 89%)}
 .desk span{position:absolute;right:40.5%;top:4%;font-size:15px;font-weight:900;writing-mode:vertical-rl}
 .desk span+span{left:60%;right:auto;border-left:2px dashed;padding-left:2px}
-.visitor{position:absolute;bottom:2%;height:23%;width:9.5%;transform:translateX(-50%);display:flex;align-items:end;justify-content:center;transition:left .36s steps(7),width .32s steps(5),height .32s steps(5);animation:join-line .28s steps(5);touch-action:manipulation}
+.visitor{position:absolute;bottom:2%;height:17%;width:9.5%;transform:translateX(-50%);display:flex;align-items:end;justify-content:center;transition:left .36s steps(7),width .32s steps(5),height .32s steps(5);animation:join-line .28s steps(5);touch-action:manipulation}
 .visitor>svg{width:100%;height:100%;overflow:hidden}
-.visitor.speaking{width:20%;height:34%;z-index:1}
-.visitor.receiver{width:12.5%;height:23.5%}
+.visitor.speaking{width:20%;height:33%;z-index:1}
+.visitor.receiver{width:12.5%;height:21%}
 .visitor b{position:absolute;top:-1%;transform:translateY(-85%);font-size:16px;border:2px solid #111;border-radius:5px;padding:0 5px;line-height:1.1;background:#fff;white-space:nowrap}
 .visitor.impatient b{color:#bd2034}
 .visitor.impatient>svg{animation:impatient .45s steps(2) infinite}
@@ -562,7 +562,7 @@ body[data-dragging=doc] .customer-drop,body[data-dragging=glass] .customer-drop{
 .carried svg{width:100%}
 @keyframes join-line{from{translate:-45px 0;opacity:0}}
 @keyframes leave-desk{0%,30%{translate:0 0}100%{translate:32cqw 0;opacity:0}}
-.desk-place{position:absolute;top:47%;width:12%;height:21%;transform:translateX(-50%);display:grid;place-items:center;z-index:2}
+.desk-place{position:absolute;top:49%;width:12%;height:19%;transform:translateX(-50%);display:grid;place-items:center;z-index:2}
 .desk-place>span{align-self:end;font-size:16px;border:2px dashed #444;border-radius:5px;background:white;padding:3px 5px;margin-bottom:7px}
 .desk-place .ready-doc{width:100%;height:100%;justify-content:end;min-height:0;cursor:grab;touch-action:none}
 .desk-place .ready-doc .pile{width:72%;height:70%;max-width:55px;max-height:64px;pointer-events:none}
@@ -572,9 +572,9 @@ body[data-dragging=doc] .customer-drop,body[data-dragging=glass] .customer-drop{
 .desk-place .ready-doc[aria-pressed=true] .pile{transform:translateY(-4px)}
 .stage .slips .is-ready em{background:#a1edcb}
 .stage .slips button.is-ready{cursor:default;animation:none}
-.stage .open-counter .counter-stage .shop-bubble{left:31.5%;width:67%;top:auto;bottom:59%;min-height:24%;padding:9px 13px;line-height:1.12;font-size:clamp(19px,4.5cqh,24px);border-radius:19px}
-.stage .open-counter .counter-stage .shop-bubble:before,.stage .open-counter .counter-stage .shop-bubble:after{left:27.5%;width:38px;height:18cqh;clip-path:polygon(0 0,100% 0,50% 100%);transform:translateX(-50%);margin:0}
-.stage .open-counter .counter-stage .shop-bubble:after{width:31px;height:15.8cqh;top:calc(100% - 2px)}
+.stage .open-counter .counter-stage .shop-bubble{left:39%;width:59.5%;top:auto;bottom:57%;min-height:26%;padding:9px 13px;line-height:1.12;font-size:clamp(19px,4.5cqh,24px);border-radius:19px}
+.stage .open-counter .counter-stage .shop-bubble:before,.stage .open-counter .counter-stage .shop-bubble:after{left:18.5%;width:38px;height:22cqh;clip-path:polygon(0 0,100% 0,50% 100%);transform:translateX(-50%);margin:0}
+.stage .open-counter .counter-stage .shop-bubble:after{width:31px;height:19.5cqh;top:calc(100% - 2px)}
 .stage .open-counter .counter-stage .shop-bubble:has(.shop-tags) .shop-tags{margin-top:5px;gap:3px}
 .stage .open-counter .counter-stage .shop-bubble small{margin:0 0 3px}
 .stage .open-counter .original-offer,.stage .open-counter .in-hand{left:27%;top:54%;bottom:auto;width:19%;height:14%;padding:2px;gap:3px;line-height:1.1;font-size:18px;justify-content:center;animation:none}
@@ -617,3 +617,33 @@ body[data-dragging=doc] .customer-drop,body[data-dragging=glass] .customer-drop{
 .stage.portrait.short .reams button span{font-size:21px}
 .stage.portrait.short .shop-intro h1{font-size:28px}
 @media(prefers-reduced-motion:reduce){.visitor,.visitor.departing,.visitor.impatient>svg{transition:none;animation:none}}
+
+.open-counter .shop-picture .office-clerk{top:-13%;width:85%;height:104%;clip-path:inset(0 40% 0 0)}
+.open-counter .shop-picture .back-copier{left:auto;right:1%;top:33%;width:33%;height:21%}
+.stage .desk span{writing-mode:horizontal-tb;font-size:17px;top:8%;left:7%;right:auto;background:#fff;padding:3px 12px;border:2px solid;border-radius:4px}
+.stage .desk span+span{left:56%;writing-mode:vertical-rl;top:4%;padding:1px 3px;font-size:15px}
+.stage .desk:before{content:"";position:absolute;left:60%;right:0;top:0;height:30%;border-left:2px dashed #111;background:repeating-linear-gradient(90deg,#f6f5ef 0 calc(33.333% - 2px),#aaa calc(33.333% - 2px) 33.333%)}
+.stage .counter-feedback{width:35%}
+.stage .visitor.queued{height:clamp(17%,12cqw,21%)}
+.stage .visitor.receiver{height:clamp(19%,14cqw,23%)}
+.stage .visitor.speaking{height:clamp(28%,22cqw,33%)}
+.stage .visitor.walking-out{animation:exit-door 1s steps(6) forwards;pointer-events:none}
+@keyframes exit-door{to{translate:-24cqw 0;opacity:0}}
+.stage.portrait .open-counter .counter-stage .shop-bubble{font-size:21px}
+.stage.portrait.short .open-counter .counter-stage .shop-bubble{font-size:19px;line-height:1.06}
+.stage.portrait.short .open-counter .counter-stage .shop-bubble small{font-size:16px}
+.stage.portrait.short .open-counter .counter-stage .shop-tags{font-size:16px}
+.stage.portrait .options>div{overflow:visible}
+.stage.portrait .options button:first-child{border-radius:5px 0 0 5px}
+.stage.portrait .options button:last-child{border-radius:0 5px 5px 0}
+.stage.portrait .second-shelf{z-index:1;min-height:40px}
+.stage.portrait .desk span{font-size:19px}
+.stage.portrait .desk span+span{font-size:16px}
+.stage.portrait.short .desk span+span{font-size:14px}
+.stage.portrait .desk-place .ready-doc .pile{height:62%}
+.stage.portrait.short .desk-place .ready-doc .pile{height:56%}
+.stage.portrait .desk-place .ready-doc b{font-size:18px}
+.stage.portrait.short .desk-place .ready-doc b{font-size:16px}
+.stage .open-counter .counter-stage .shop-tags{letter-spacing:-.065em}
+.stage .open-counter .counter-stage .shop-tags span{padding-inline:4px}
+@media(prefers-reduced-motion:reduce){.stage .visitor.walking-out{animation:none}}

@@ -280,7 +280,7 @@ function Counter() {
   const lifted=useDrag(d=>d.lifted);
   const selected=ready.find(r=>lifted ? lifted==='doc'+r.order.id : chosen===r.order.id)?.order.id;
   const work=[...ready.map(r=>r.order),...tray.map(w=>w.order),...(printing?[printing]:[])];
-  const leaving=handoff && !handoff.result.walkout && !work.some(o=>o.bay===handoff.order.bay) ? handoff.order : null;
+  const leaving=handoff && (handoff.result.walkout || !work.some(o=>o.bay===handoff.order.bay)) ? handoff.order : null;
   const people=[...waiting,...(order?[order]:[]),...work,...(leaving?[leaving]:[])];
 
   let bubble: React.ReactNode=null;
@@ -317,7 +317,8 @@ function Counter() {
     <section aria-label="제본실 카운터" className={'shop-scene ' + (title ? '' : 'open-counter')}>
       <div className="counter-stage">
         <div className="shop-picture">
-          <svg viewBox="16 96 928 823" preserveAspectRatio="none" aria-hidden="true">
+          {!title && <Art className="back-copier" box="620 400 320 164" />}
+          <svg className="office-clerk" viewBox="16 96 928 823" preserveAspectRatio="none" aria-hidden="true">
             <image href={ART} width="1671" height="941" />
             {/* Keep the clerk silhouette where the sample speech crossed its ear. */}
             <path fill="white" d="M320 96H944V403H644V510H555V416H401V375H320Z" />
@@ -344,12 +345,12 @@ function Counter() {
                 const receipt=o.bay!==undefined;
                 const done=ready.some(r=>r.order.id===id);
                 const exiting=leaving===o;
-                const center=receipt?66.5+13*o.bay!:queueIndex>=0?34-9.5*queueIndex:50;
+                const center=exiting && !receipt?7:receipt?66.5+13*o.bay!:queueIndex>=0?34-9.5*queueIndex:50;
                 const owner=glass===id && printing?.id!==id;
                 const highlight=selected===id || (owner && lifted==='glass'+id);
                 const role=exiting?'퇴장':receipt?'수령':queueIndex>=0?'대기':'접수';
                 return <button key={id} className={'visitor '+(receipt?'receiver':queueIndex>=0?'queued':'speaking')+
-                  (highlight?' beckon':'')+(exiting?' departing':'')+(o.patience<9?' impatient':'')}
+                  (highlight?' beckon':'')+(exiting?(receipt?' departing':' walking-out'):'')+(o.patience<9?' impatient':'')}
                   style={{left:center+'%'}} aria-label={role+' 손님 '+id+'번 '+o.customer.name}
                   data-drop={exiting?undefined:receipt?'pickup-'+id:owner?'owner-'+id:'visitor-'+id}
                   onClick={()=>{
@@ -363,7 +364,7 @@ function Counter() {
                   }}>
                   <Pet order={o} waiting={!exiting && (!receipt || done)}/>
                   {o!==order && !exiting && <b>{o.patience<9?'! ':''}#{id}</b>}
-                  {exiting && <span className="carried"><Sheet stapled={!!handoff?.result.staple}/></span>}
+                  {exiting && receipt && <span className="carried"><Sheet stapled={!!handoff?.result.staple}/></span>}
                 </button>;
               })}
             </div>
