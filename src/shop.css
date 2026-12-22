@@ -62,9 +62,9 @@
 .print-now:disabled {background:#444}
 .shop-output {display:flex;justify-content:space-around;align-items:center;border-block:0;border-radius:0;box-shadow:10px 0 white,13px 0 black}
 .shop-output .slot {width:28%;height:80%;position:relative}
-.slot:before {content:'';position:absolute;inset:13% 9% 62% 10%;background:#111;border-radius:3px}
-.paper-out {position:absolute;inset:0;width:100%;height:100%;animation:deliver .45s steps(7)}
-@keyframes deliver {from{clip-path:inset(0 0 76%)}to{clip-path:inset(0)}}
+
+
+
 .arc {width:44%;height:96%}
 .stapler {width:19%;display:grid;gap:3px}
 .stapler svg {width:100%}
@@ -76,7 +76,7 @@
 .shop-ink button {padding:7px;border:2px solid}
 .shop-dismiss {position:absolute;inset:-230% -2% -100%;z-index:4}
 @media(hover:hover){.reams button:hover svg {transform:translateY(-6px)}.print-shop button:not(:disabled):hover {text-decoration:underline}}
-@media(prefers-reduced-motion:reduce){.paper-out{animation:none}}
+
 
 .portrait .print-shop {grid-template-columns:100%;grid-template-rows:112px 40% 1fr}
 .stage.portrait .shop-top {height:auto;display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr 1fr;gap:0 12px;padding:0 12px;font-size:24px}
@@ -201,3 +201,28 @@
 .portrait.short .press-progress{font-size:22px}
 .portrait.short .jammed button{padding:9px}
 @media(prefers-reduced-motion:reduce){.animal-line button,.guest,.slips button,.animal-line .restless{animation:none}}
+
+.feed{display:block;width:100%;height:100%;overflow:visible}
+.slot .bound-number{bottom:-6%;left:50%;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.slips button.in-work{opacity:1;cursor:default;padding-bottom:2px}
+.slips .in-work em{font-style:normal;width:100%;text-align:center;color:#fff;background:#414141;line-height:1.3}
+.slips .in-work .bind-now{background:#ffda58;color:#15120d;box-shadow:inset 0 0 0 1px black}
+.slips.crowded button{flex:1 1 0}
+.slips.crowded button[aria-pressed=true]{flex:1.45 1 0}
+.slips.crowded button b{gap:1px;white-space:nowrap}
+.slips.crowded button b svg{width:28px;height:28px;min-width:0}
+.slips.crowded button strong,.slips.crowded button small{font-size:14px;white-space:normal;line-height:1.04;word-break:keep-all;text-align:center}
+.slips.crowded button em{font-size:15px}
+.counter-feedback{position:absolute;left:1.6%;top:3%;width:30%;display:grid;gap:6px;pointer-events:none;z-index:2}
+.counter-feedback .paid-slip,.counter-feedback .shop-note{position:static;max-width:100%;border:3px solid #111;word-break:keep-all}
+.counter-feedback .paid-slip{display:grid;gap:3px;padding:8px 3px;box-shadow:4px 4px #111;animation:receipt-pop .24s steps(4);font-size:23px;line-height:1.08}
+.paid-slip b{font-size:.92em;font-weight:900}
+.paid-slip strong{font-weight:900;font-size:1.38em;letter-spacing:-.04em}
+.paid-slip small{font-size:.76em}
+.paid-slip.perfect{background:#ffde4e;color:#211600}
+.paid-slip.good{background:#83ebc1;color:#073824}
+.paid-slip.error,.shop-note.miss{background:#bd2535;color:white}
+@keyframes receipt-pop{from{transform:scale(.78) rotate(-5deg)}65%{transform:scale(1.05) rotate(2deg)}}
+.portrait .counter-feedback .paid-slip{font-size:24px}
+.portrait.short .counter-feedback .paid-slip{padding:4px;font-size:21px}
+@media(prefers-reduced-motion:reduce){.moving-page{transform:translateY(0)}.counter-feedback .paid-slip{animation:none}}

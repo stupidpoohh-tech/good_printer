@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
 import { MAX_COPIES, TRAY_LIMIT, formatClock } from '../state/gameMachine';
 import { FORMS, MAIN_FORMS, getForm } from '../data/forms';
@@ -43,10 +43,18 @@ const animals=[
   [25,744,350,325],[368,744,350,325],[726,744,350,325],[1070,744,350,325],
   [35,20,350,350]
 ];
-function Pet({order}:{order:Order}){
+function Pet({order,waiting=true}:{order:Order;waiting?:boolean}){
   const index=(order.id-1)%animals.length;
+  const id='heat'+useId().replace(/:/g,'');
+  const remaining=order.patience/order.patienceMax;
+  const heat=waiting ? Math.min(1,Math.max(0,order.urgent ? 1-.7*remaining : 1-remaining/.7)) : 0;
+  // Tint the white pixels, preserving the black contours and transparent surround.
+  const level=1-Math.round(heat*24)/30;
   return <svg aria-hidden="true" viewBox={animals[index].join(' ')} preserveAspectRatio="xMidYMax meet">
-    <image href={PETS} width="1448" height="1086"/>
+    {heat>0 && <defs><filter id={id} colorInterpolationFilters="sRGB">
+      <feColorMatrix type="matrix" values={'1 0 0 0 0  0 '+level+' 0 0 0  0 0 '+level+' 0 0  0 0 0 1 0'}/>
+    </filter></defs>}
+    <image filter={heat>0?'url(#'+id+')':undefined} href={PETS} width="1448" height="1086"/>
   </svg>;
 }
 function Tickets(){
@@ -54,17 +62,27 @@ function Tickets(){
   const queue=useGame(g=>g.queue);
   const drafts=useGame(g=>g.drafts);
   const dispatch=useGameStore(s=>s.dispatch);
-  const orders=active?[active,...queue].sort((a,b)=>a.id-b.id):queue;
-  return <div className="slips" aria-label="주문서">
+  const tray=useGame(g=>g.tray);
+  const printing=useGame(g=>g.printing);
+  const fault=useGame(g=>g.fault);
+  const work=tray.map(w=>w.order);
+  if(printing) work.push(printing);
+  const orders=[...work,...(active?[active]:[]),...queue].sort((a,b)=>a.id-b.id);
+  return <div className={'slips'+(orders.length>5?' crowded':'')} aria-label="주문서">
     {!orders.length && <span>주문서가 여기에 쌓여요</span>}
     {orders.map(o=>{
+      const status=printing===o ? (fault?'멈춤':'인쇄 중') :
+        tray[0]?.order===o ? '제본하기' : work.includes(o) ? '제본 대기' : '';
       const urgent=o.urgent || o.patience<9;
-      return <button key={o.id} className={urgent?'hurry':''} aria-pressed={active?.id===o.id}
-        aria-label={'주문서 '+o.id+'번 '+o.tags.join(' ')} onClick={()=>dispatch({type:'PICK',id:o.id})}>
-        <b><Pet order={o}/>#{o.id} {o.urgent?'긴급':o.revised?'변경':drafts[o.id]?.formId?'✎':''}</b>
+      const label='주문서 '+o.id+'번 '+o.tags.join(' ')+' '+status;
+      return <button key={o.id} className={status?'in-work':urgent?'hurry':''}
+        disabled={!!status} aria-pressed={active?.id===o.id}
+        aria-label={label.trim()} title={label} onClick={()=>dispatch({type:'PICK',id:o.id})}>
+        <b><Pet order={o} waiting={!status}/>#{o.id} {status?'':o.urgent?'긴급':o.revised?'변경':drafts[o.id]?.formId?'✎':''}</b>
         <strong>{getForm(o.formId).name} {o.copies}부</strong>
-        <small>{o.tags.slice(2).map(t=>t==='스테이플'?'제본':t==='특수용지'?'특수':t).join(' ')||'흑백 단면'}</small>
-        <i style={{width:Math.max(0,o.patience/o.patienceMax)*100+'%'}}/>
+        {status ? <em className={tray[0]?.order===o?'bind-now':''}>{status}</em> :
+          <><small>{o.tags.slice(2).map(t=>t==='스테이플'?'제본':t==='특수용지'?'특수':t).join(' ')||'흑백 단면'}</small>
+          <i style={{width:Math.max(0,o.patience/o.patienceMax)*100+'%'}}/></>}
       </button>
     })}
   </div>
@@ -74,7 +92,8 @@ function Counter() {
   const dispatch=useGameStore(s=>s.dispatch);
   const waiting=useGame(g=>g.queue);
   const title=useGame(g=>g.phase==='TITLE');
-  const paid=useGame(g=>g.resultView?.result);
+  const paid=useGame(g=>g.clock-g.resultShownAt<3.2?g.settlement:null);
+  const grade=paid?.tags.length?'error':paid?.perfect?'perfect':'good';
   const printing=useGame(g=>g.printing);
   const tray=useGame(g=>g.tray);
   const notice=useGame(g=>g.notice);
@@ -114,8 +133,14 @@ function Counter() {
           <div className="shop-tags">{order.tags.map(tag=><span key={tag}>{tag}</span>)}<em>♡</em></div>
         </> : tray.length ? '출력물을 제본해 주세요!' : printing ? '인쇄 중이에요…' : '다음 손님을 기다리는 중…'}
       </div>
-      {paid && <div key={'paid-'+paid.orderId} role="status" className="paid-slip">#{paid.orderId} {paid.tags.join(' · ')||paid.staple?.result||'완료'} {paid.net>=0?'+':''}{formatWon(paid.net)}</div>}
-      {notice && <div className="shop-note">{notice.text}</div>}
+      <div className="counter-feedback">
+        {paid && <div key={paid.orderId} role="status" className={'paid-slip '+grade}>
+          <b>#{paid.orderId} {grade==='error'?'실수!':grade==='perfect'?'PERFECT!':'GOOD!'}</b>
+          <strong>{paid.net>=0?'+':''}{formatWon(paid.net)}</strong>
+          {paid.tags.length>0 && <small>{paid.tags.join(' · ')}</small>}
+        </div>}
+        {notice && <div className={'shop-note'+(/빗나감|대기 시간 초과/.test(notice.text)?' miss':'')}>{notice.text}</div>}
+      </div>
     </>}
     </div>
     {!title && <Tickets/>}
@@ -205,12 +230,39 @@ function PrinterStatus(){
   </div>
 }
 
-function Output() {
+function PaperFeed(){
+  const spool=useGame(g=>g.spool);
+  const fault=useGame(g=>g.fault);
   const tray=useGame(g=>g.tray);
+  // The simulation clock stops during a jam, pause or refill.
+  const sheets=useGame(g=>g.job?.copies??1);
+  const count=spool ? sheets*spool.elapsed/spool.duration : 0;
+  const progress=Math.min(1,(count%1)*1.17);
+  const step=Math.floor(progress*14)/14;
+  const stack=Math.min(3,tray.length+Math.floor(count));
+  return <div className="slot">
+    <svg aria-hidden="true" viewBox="0 0 200 130" className="feed">
+      <rect x="14" y="10" width="172" height="31" rx="3" fill="#111"/>
+      <rect x="24" y="19" width="151" height="4" fill="#666"/>
+      <svg y="25" width="200" height="105" overflow="hidden">
+        {Array.from({length:stack},(_,i)=><path key={i} transform={'translate(0 '+(9-i*4)+')'}
+          d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4"/>)}
+        {(stack>0 || (spool && fault!=='paper')) &&
+          <g transform={'translate(0 '+(spool && fault!=='paper' ? Math.round((step-1)*84):0)+')'} className="moving-page">
+            <path d="M37 -4H164L141 81H9Z" fill="white" stroke="#111" strokeWidth="4"/>
+            <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4"/>
+          </g>}
+      </svg>
+    </svg>
+    {tray.length>0 && <span className="bound-number">#{tray[0].order.id} 제본 · {tray.length}건</span>}
+    {!tray.length && spool && fault!=='paper' && <span className="bound-number">{Math.floor(count)+1} / {sheets}장</span>}
+  </div>;
+}
+
+function Output() {
   const pins=useGame(g=>g.pins);
   const staple=useGame(g=>g.staple);
   const dispatch=useGameStore(s=>s.dispatch);
-  const showPaper=tray.length>0;
   const on=!!staple && pins>0;
   const pos=on?gaugePosition(staple.t,staple.speed):.57;
   const point=(t:number,r:number)=>{
@@ -221,7 +273,7 @@ function Output() {
   const hit=()=>dispatch({type:pins?'STAPLE_HIT':'RELOAD_PINS'});
   return <button className={'shop-output '+(on?'strike':'')} disabled={!on && pins>0} aria-label={pins?"스테이플 찍기":"제본심 보충"}
     onPointerDown={e=>{if(on||!pins){e.preventDefault();hit()}}} onClick={e=>{if(!e.detail)hit()}}>
-    <div className="slot">{showPaper && <span className="bound-number">#{tray[0].order.id} 제본 · {tray.length}건</span>}{showPaper && <Art key={tray[0].order.id} className="paper-out" box="976 705 200 122"/>}</div>
+    <PaperFeed/>
     <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
       <g textAnchor="middle" fontSize="22" fontWeight="900"><text x="43" y="48">GOOD</text><text x="150" y="28">PERFECT</text><text x="257" y="48">GOOD</text></g>
       <g stroke="#111" strokeWidth="4"><path d={shape(0,1)} fill="white"/>
