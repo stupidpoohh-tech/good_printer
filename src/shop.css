@@ -225,4 +225,4 @@
 @keyframes receipt-pop{from{transform:scale(.78) rotate(-5deg)}65%{transform:scale(1.05) rotate(2deg)}}
 .portrait .counter-feedback .paid-slip{font-size:24px}
 .portrait.short .counter-feedback .paid-slip{padding:4px;font-size:21px}
-@media(prefers-reduced-motion:reduce){.moving-page{transform:translateY(0)}.counter-feedback .paid-slip{animation:none}}
+@media(prefers-reduced-motion:reduce){.feed-step-0{transform:translateY(-66px)}.feed-step-1{transform:translateY(-44px)}.feed-step-2{transform:translateY(-22px)}.feed-step-3{transform:translateY(0)}.counter-feedback .paid-slip{animation:none}}

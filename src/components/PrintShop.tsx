@@ -248,7 +248,7 @@ function PaperFeed(){
         {Array.from({length:stack},(_,i)=><path key={i} transform={'translate(0 '+(9-i*4)+')'}
           d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4"/>)}
         {(stack>0 || (spool && fault!=='paper')) &&
-          <g transform={'translate(0 '+(spool && fault!=='paper' ? Math.round((step-1)*84):0)+')'} className="moving-page">
+          <g transform={'translate(0 '+(spool && fault!=='paper' ? Math.round((step-1)*84):0)+')'} className={'moving-page feed-step-'+Math.min(3,Math.floor(progress*4))}>
             <path d="M37 -4H164L141 81H9Z" fill="white" stroke="#111" strokeWidth="4"/>
             <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4"/>
           </g>}
