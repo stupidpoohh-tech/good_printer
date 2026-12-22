@@ -3,6 +3,9 @@ import { useGame, useGameStore } from './state/store';
 import { useFxSounds, useGameLoop, useKeyboard } from './state/hooks';
 import { LayoutContext, useStageLayout } from './state/layout';
 import { ART, PETS, PrintShop } from './components/PrintShop';
+import { Intro, Workshop } from './components/Office';
+import { careerOf } from './state/gameMachine';
+import { introSeen, loadCareer, saveCareer } from './utils/career';
 import './shop.css';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { getBestByDay, getUnlockedDay } from './utils/api';
@@ -11,13 +14,16 @@ import { formatWon } from './utils/scoring';
 
 const SHORTCUTS: [string, string][] = [
   ['1 ~ 8', '서식 선택'],
+  ['T', '인쇄 / 복사 / 스캔'],
   ['Q', '흑백 / 컬러'],
   ['W', '단면 / 양면'],
   ['E', '용지 A4 → A3 → 특수'],
-  ['− / + (← / →)', '부수 조정'],
+  ['− / + (Shift ±5)', '부수 조정'],
   ['R', '설정 기본값'],
   ['Enter', '인쇄 시작'],
-  ['Space', '스테이플 타격'],
+  ['Space', '스테이플 · 건네주기'],
+  ['G', '원본 받기 · 올리기'],
+  ['F', '급지대 채우기'],
   ['P / Esc', '일시정지'],
   ['M', '음소거'],
   ['?', '도움말'],
@@ -40,11 +46,11 @@ function HelpModal() {
           ))}
         </div>
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-ink-soft">
-          <li>주문서나 동물을 누르면 순서를 바꿀 수 있어요. 입력한 설정은 주문별로 기억합니다.</li>
-          <li>인쇄 중에는 다음 주문을 준비하세요. 제본은 앞에서부터 차례대로, 배출구에는 최대 3건까지 쌓입니다.</li>
-          <li>바늘이 중앙에 오면 배출구를 누르세요. 3회 실패하면 제본 오류입니다. 심이 떨어지면 같은 자리를 눌러 보충하세요.</li>
-          <li>용지 경고는 복합기 위쪽을 눌러 해결하세요. 긴급 주문은 정확히 처리하면 팁 500원이 추가됩니다. 부수 변경에도 주의하세요.</li>
-          <li>CMYK로 토너를 교체하고, 서식명 옆 ↺로 설정을 초기화합니다. 영업 종료 시 선택한 주문과 진행 중인 일만 마무리하세요.</li>
+          <li>손님이 한마디 한 뒤 요청이 떠요. 말풍선을 누르면 바로 넘어갑니다. 주문서나 동물을 누르면 순서를 바꿀 수 있어요.</li>
+          <li>복사·스캔은 손님의 원본을 받아(G) 복합기 위 스캐너에 올린 뒤, 작업 종류를 맞추고 시작하세요.</li>
+          <li>다 된 문서는 카운터의 완성품을 눌러 손님께 건네야 정산됩니다. 제본이 필요한 건 바늘이 가운데 올 때 배출구를 누르세요.</li>
+          <li>토너는 CMYK 칸을 눌러 예비분으로 교체하고, 없으면 주문하세요(배송 시간이 걸려요). 용지가 떨어지면 아래 급지대를 눌러 채웁니다.</li>
+          <li>제안서는 대량으로 주문이 들어와요. +/−를 꾹 누르면 빠르게 바뀝니다. 번 돈으로 퇴근 후 장비를 살 수 있어요.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
           닫기
@@ -76,15 +82,26 @@ function PauseOverlay() {
 function TitleScreen({ ready }: { ready: boolean }) {
   const dispatch = useGameStore((s) => s.dispatch);
   const setUi = useGameStore((s) => s.setUi);
+  const ui = useGameStore((s) => s.ui);
   const [unlocked] = useState(getUnlockedDay);
   const [best] = useState(getBestByDay);
   const [day, setDay] = useState(unlocked);
+  const [wallet, setWallet] = useState(() => loadCareer().wallet);
   const dateKey = todayKey();
-  const start = () => ready && dispatch({ type: 'START_DAY', day, dateKey });
+  const begin = () => dispatch({ type: 'START_DAY', day, dateKey, career: loadCareer() });
+  const start = () => {
+    if (!ready) return;
+    if (!introSeen()) setUi({ introOpen: true });
+    else begin();
+  };
+  useEffect(() => {
+    if (!ui.shopOpen) setWallet(loadCareer().wallet);
+  }, [ui.shopOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !useGameStore.getState().ui.helpOpen && !(e.target instanceof HTMLButtonElement)) start();
+      const u = useGameStore.getState().ui;
+      if (e.key === 'Enter' && useGameStore.getState().game.phase === 'TITLE' && !u.helpOpen && !u.shopOpen && !u.introOpen && !(e.target instanceof HTMLButtonElement)) start();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -94,6 +111,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
     <div className="shop-intro absolute inset-0 z-40">
       <div className="shop-bubble">
         <h1>오늘도 잘 부탁해요! ♡</h1>
+        <div className="role-line">본사 3층 제본실 · 신입 직원</div>
         <div className="choose-day">
           <button className="btn h-10 w-10 text-[18px]" onClick={() => setDay((d) => Math.max(1, d - 1))} disabled={day <= 1}>
             ‹
@@ -109,20 +127,46 @@ function TitleScreen({ ready }: { ready: boolean }) {
         <button className="open-shop" onClick={start} disabled={!ready}>
           {ready ? (
             <>
-              영업 시작 <span className="hint-key text-[12px] text-white/80">Enter</span>
+              출근하기 <span className="hint-key text-[12px] text-white/80">Enter</span>
             </>
           ) : (
             '불러오는 중…'
           )}
         </button>
         <div className="intro-help">
-          <span>{dateKey}</span>·
+          <button className="underline" onClick={() => setUi({ shopOpen: true })}>
+            장비 구매 · {formatWon(wallet)}
+          </button>
+          ·
+          <button className="underline" onClick={() => setUi({ introOpen: true })}>
+            인트로
+          </button>
+          ·
           <button className="underline" onClick={() => setUi({ helpOpen: true })}>
             게임 방법
           </button>
         </div>
       </div>
+      {ui.introOpen && (
+        <Intro
+          onDone={() => {
+            setUi({ introOpen: false });
+            begin();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** 하루가 끝나면 지갑·소모품·장비를 저장 */
+function useCareerSaver() {
+  useEffect(
+    () =>
+      useGameStore.subscribe((st, prev) => {
+        if (st.game.phase === 'DAY_END' && prev.game.phase !== 'DAY_END') saveCareer(careerOf(st.game));
+      }),
+    [],
   );
 }
 
@@ -130,6 +174,7 @@ export function App() {
   useGameLoop();
   useKeyboard();
   useFxSounds();
+  useCareerSaver();
   const stage = useStageLayout();
   const mobile = stage.mode === 'mobile';
   const phase = useGame((g) => g.phase);
@@ -158,6 +203,7 @@ export function App() {
           {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
           <PauseOverlay />
           <HelpModal />
+          <Workshop />
         </div>
         </div>
       </div>

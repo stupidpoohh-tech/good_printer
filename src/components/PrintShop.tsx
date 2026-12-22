@@ -1,304 +1,778 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
-import { MAX_COPIES, TRAY_LIMIT, formatClock } from '../state/gameMachine';
+import { MAX_COPIES, READY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, formatClock, paperName } from '../state/gameMachine';
 import { FORMS, MAIN_FORMS, getForm } from '../data/forms';
-import { formatWon, gaugePosition, GOOD_HALF, PERFECT_HALF, TONER_REFILL_COST, lackingToner, tonerUsage } from '../utils/scoring';
-import type { Order, TonerChannel } from '../types';
+import { GOOD_HALF, PERFECT_HALF, TONER_DELIVERY, TONER_PRICE, gaugePosition, lackingToner, paperCapacity, tonerUsage } from '../utils/scoring';
+import { formatWon } from '../utils/scoring';
+import type { JobKind, Order, Paper, TonerChannel } from '../types';
 
 export const ART = '/assets/print-shop.png';
-const money = (n:number) => n.toLocaleString('ko-KR')+'원';
+export const PETS = '/assets/shop-pets.png';
+const money = (n: number) => n.toLocaleString('ko-KR') + '원';
 
 // The approved 1671 by 941 illustration is the shared sprite atlas.
 // Only the ink artwork is visible. Labels, controls and feedback are live.
-function Art({box, className=''}:{box:string; className?:string}) {
-  return <svg aria-hidden="true" className={className} viewBox={box} preserveAspectRatio="none">
-    <image href={ART} width="1671" height="941" />
-  </svg>;
+export function Art({ box, className = '' }: { box: string; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox={box} preserveAspectRatio="none">
+      <image href={ART} width="1671" height="941" />
+    </svg>
+  );
 }
+
+/** 토너 색: 시안은 회사 키컬러, 나머지는 인쇄 CMYK 원색 */
+export const TONER_COLORS: Record<TonerChannel, string> = { c: '#00B7FF', m: '#FF3D9A', y: '#FFD21F', k: '#111111' };
+const CHANNELS: TonerChannel[] = ['c', 'm', 'y', 'k'];
 
 function TopLine() {
-  const day=useGame(g=>g.day);
-  const time=useGame(g=>formatClock(g.clock,g.dayLength));
-  const target=useGame(g=>g.target);
-  const net=useGame(g=>g.revenue+g.tips-g.costs);
-  const dispatch=useGameStore(s=>s.dispatch);
-  const muted=useGameStore(s=>s.ui.muted);
-  const setUi=useGameStore(s=>s.setUi);
-  return <header className="shop-top">
-    <strong><Art box="35 24 55 59"/>굿프린터, 그레잇프린터</strong>
-    <div className="shift">DAY {day}　|　{time}</div>
-    <div className="sales">목표 {money(target)} / 현재 {money(net)}</div>
-    <nav>
-      <button aria-label={muted?'사운드 켜기':'음소거'} onClick={()=>setUi({muted:!muted})}>{muted?'♩':'♫'}</button>
-      <button aria-label="일시정지" onClick={()=>dispatch({type:'TOGGLE_PAUSE'})}>Ⅱ</button>
-      <button aria-label="게임 방법" onClick={()=>setUi({helpOpen:true})}>?</button>
-    </nav>
-  </header>;
+  const day = useGame((g) => g.day);
+  const time = useGame((g) => formatClock(g.clock, g.dayLength));
+  const closed = useGame((g) => g.closed);
+  const target = useGame((g) => g.target);
+  const net = useGame((g) => g.revenue + g.tips - g.costs);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const muted = useGameStore((s) => s.ui.muted);
+  const setUi = useGameStore((s) => s.setUi);
+  return (
+    <header className="shop-top">
+      <strong>
+        <Art box="35 24 55 59" />
+        굿프린터, 그레잇프린터
+      </strong>
+      <div className="shift">
+        DAY {day}　|　{closed ? '퇴근 시간' : time}
+      </div>
+      <div className="sales">
+        목표 {money(target)} / 현재 <span className={net < 0 ? 'minus' : ''}>{money(net)}</span>
+      </div>
+      <nav>
+        <button aria-label={muted ? '사운드 켜기' : '음소거'} onClick={() => setUi({ muted: !muted })}>
+          {muted ? '♩' : '♫'}
+        </button>
+        <button aria-label="일시정지" onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}>
+          Ⅱ
+        </button>
+        <button aria-label="게임 방법" onClick={() => setUi({ helpOpen: true })}>
+          ?
+        </button>
+      </nav>
+    </header>
+  );
 }
 
-export const PETS='/assets/shop-pets.png';
-const animals=[
-  [373,52,350,320],[726,20,350,350],[1070,30,350,340],
-  [29,390,350,330],[375,389,350,332],[725,391,350,330],[1072,385,350,336],
-  [25,744,350,325],[368,744,350,325],[726,744,350,325],[1070,744,350,325],
-  [35,20,350,350]
+const animals = [
+  [373, 52, 350, 320],
+  [726, 20, 350, 350],
+  [1070, 30, 350, 340],
+  [29, 390, 350, 330],
+  [375, 389, 350, 332],
+  [725, 391, 350, 330],
+  [1072, 385, 350, 336],
+  [25, 744, 350, 325],
+  [368, 744, 350, 325],
+  [726, 744, 350, 325],
+  [1070, 744, 350, 325],
+  [35, 20, 350, 350],
 ];
-function Pet({order,waiting=true}:{order:Order;waiting?:boolean}){
-  const index=(order.id-1)%animals.length;
-  const id='heat'+useId().replace(/:/g,'');
-  const remaining=order.patience/order.patienceMax;
-  const heat=waiting ? Math.min(1,Math.max(0,order.urgent ? 1-.7*remaining : 1-remaining/.7)) : 0;
+/** 마지막 칸은 제본실 직원(고양이) */
+export const CLERK = 11;
+
+export function Pet({ order, waiting = true, index }: { order?: Order; waiting?: boolean; index?: number }) {
+  const i = index ?? ((order!.id - 1) % (animals.length - 1));
+  const id = 'heat' + useId().replace(/:/g, '');
+  const remaining = order ? order.patience / order.patienceMax : 1;
+  const heat = order && waiting ? Math.min(1, Math.max(0, order.urgent ? 1 - 0.7 * remaining : 1 - remaining / 0.7)) : 0;
   // Tint the white pixels, preserving the black contours and transparent surround.
-  const level=1-Math.round(heat*24)/30;
-  return <svg aria-hidden="true" viewBox={animals[index].join(' ')} preserveAspectRatio="xMidYMax meet">
-    {heat>0 && <defs><filter id={id} colorInterpolationFilters="sRGB">
-      <feColorMatrix type="matrix" values={'1 0 0 0 0  0 '+level+' 0 0 0  0 0 '+level+' 0 0  0 0 0 1 0'}/>
-    </filter></defs>}
-    <image filter={heat>0?'url(#'+id+')':undefined} href={PETS} width="1448" height="1086"/>
-  </svg>;
+  const level = 1 - Math.round(heat * 24) / 30;
+  return (
+    <svg aria-hidden="true" viewBox={animals[i].join(' ')} preserveAspectRatio="xMidYMax meet">
+      {heat > 0 && (
+        <defs>
+          <filter id={id} colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values={'1 0 0 0 0  0 ' + level + ' 0 0 0  0 0 ' + level + ' 0 0  0 0 0 1 0'} />
+          </filter>
+        </defs>
+      )}
+      <image filter={heat > 0 ? 'url(#' + id + ')' : undefined} href={PETS} width="1448" height="1086" />
+    </svg>
+  );
 }
-function Tickets(){
-  const active=useGame(g=>g.active);
-  const queue=useGame(g=>g.queue);
-  const drafts=useGame(g=>g.drafts);
-  const dispatch=useGameStore(s=>s.dispatch);
-  const tray=useGame(g=>g.tray);
-  const printing=useGame(g=>g.printing);
-  const fault=useGame(g=>g.fault);
-  const work=tray.map(w=>w.order);
-  if(printing) work.push(printing);
-  const orders=[...work,...(active?[active]:[]),...queue].sort((a,b)=>a.id-b.id);
-  return <div className={'slips'+(orders.length>5?' crowded':'')} aria-label="주문서">
-    {!orders.length && <span>주문서가 여기에 쌓여요</span>}
-    {orders.map(o=>{
-      const status=printing===o ? (fault?'멈춤':'인쇄 중') :
-        tray[0]?.order===o ? '제본하기' : work.includes(o) ? '제본 대기' : '';
-      const urgent=o.urgent || o.patience<9;
-      const label='주문서 '+o.id+'번 '+o.tags.join(' ')+' '+status;
-      return <button key={o.id} className={status?'in-work':urgent?'hurry':''}
-        disabled={!!status} aria-pressed={active?.id===o.id}
-        aria-label={label.trim()} title={label} onClick={()=>dispatch({type:'PICK',id:o.id})}>
-        <b><Pet order={o} waiting={!status}/>#{o.id} {status?'':o.urgent?'긴급':o.revised?'변경':drafts[o.id]?.formId?'✎':''}</b>
-        <strong>{getForm(o.formId).name} {o.copies}부</strong>
-        {status ? <em className={tray[0]?.order===o?'bind-now':''}>{status}</em> :
-          <><small>{o.tags.slice(2).map(t=>t==='스테이플'?'제본':t==='특수용지'?'특수':t).join(' ')||'흑백 단면'}</small>
-          <i style={{width:Math.max(0,o.patience/o.patienceMax)*100+'%'}}/></>}
-      </button>
-    })}
-  </div>
+
+/** 1비트 종이 아이콘 (원본·완성품 표시용) */
+function Sheet({ lines = 4, stapled = false }: { lines?: number; stapled?: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 30" shapeRendering="crispEdges">
+      <path d="M2 1h14l6 6v22H2z" fill="white" stroke="#111" strokeWidth="2" />
+      <path d="M16 1v6h6" fill="none" stroke="#111" strokeWidth="2" />
+      {Array.from({ length: lines }, (_, i) => (
+        <rect key={i} x="5" y={10 + i * 4} width={i % 2 ? 9 : 13} height="2" fill="#111" />
+      ))}
+      {stapled && <rect x="3" y="3" width="6" height="2" fill="#111" transform="rotate(-30 6 4)" />}
+    </svg>
+  );
 }
+
+const kindName = (o: Order) => (o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사 ' + o.copies + '부' : getForm(o.formId).name + ' ' + o.copies + '부');
+
+function Tickets() {
+  const active = useGame((g) => g.active);
+  const queue = useGame((g) => g.queue);
+  const drafts = useGame((g) => g.drafts);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const tray = useGame((g) => g.tray);
+  const ready = useGame((g) => g.ready);
+  const printing = useGame((g) => g.printing);
+  const fault = useGame((g) => g.fault);
+  const work = [...ready.map((r) => r.order), ...tray.map((w) => w.order)];
+  if (printing) work.push(printing);
+  const orders = [...work, ...(active ? [active] : []), ...queue].sort((a, b) => a.id - b.id);
+  return (
+    <div className={'slips' + (orders.length > 5 ? ' crowded' : '')} aria-label="주문서">
+      {!orders.length && <span>주문서가 여기에 쌓여요</span>}
+      {orders.map((o) => {
+        const isReady = ready.some((r) => r.order.id === o.id);
+        const status = isReady
+          ? '건네주기'
+          : printing?.id === o.id
+            ? fault
+              ? '멈춤'
+              : o.kind === 'scan'
+                ? '스캔 중'
+                : '작업 중'
+            : tray[0]?.order.id === o.id
+              ? '제본하기'
+              : work.some((w) => w.id === o.id)
+                ? '제본 대기'
+                : '';
+        const urgent = o.urgent || o.patience < 9;
+        const label = '주문서 ' + o.id + '번 ' + o.tags.join(' ') + ' ' + status;
+        return (
+          <button
+            key={o.id}
+            className={status ? 'in-work' + (isReady ? ' is-ready' : '') : urgent ? 'hurry' : ''}
+            disabled={!!status && !isReady}
+            aria-pressed={active?.id === o.id}
+            aria-label={label.trim()}
+            title={label}
+            onClick={() => dispatch(isReady ? { type: 'HANDOFF', id: o.id } : { type: 'PICK', id: o.id })}
+          >
+            <b>
+              <Pet order={o} waiting={!status} />#{o.id} {status ? '' : o.urgent ? '긴급' : o.revised ? '변경' : drafts[o.id]?.formId ? '✎' : ''}
+            </b>
+            <strong>{kindName(o)}</strong>
+            {status ? (
+              <em className={tray[0]?.order.id === o.id || isReady ? 'bind-now' : ''}>{status}</em>
+            ) : (
+              <>
+                <small>
+                  {o.tags
+                    .slice(o.kind === 'scan' ? 1 : 2)
+                    .map((t) => (t === '스테이플' ? '제본' : t === '특수용지' ? '특수' : t))
+                    .join(' ') || '흑백 단면'}
+                </small>
+                <i style={{ width: Math.max(0, o.patience / o.patienceMax) * 100 + '%' }} />
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 카운터 위 완성품 더미: 눌러서 손님에게 건네줌 */
+function Pickup() {
+  const ready = useGame((g) => g.ready);
+  const dispatch = useGameStore((s) => s.dispatch);
+  if (!ready.length) return null;
+  const first = ready[0];
+  return (
+    <button className="pickup" onClick={() => dispatch({ type: 'HANDOFF' })} aria-label={`완성품 #${first.order.id} 손님에게 건네주기`}>
+      <span className="pile">
+        {ready.slice(0, 3).map((r, i) => (
+          <span key={r.order.id} style={{ transform: `translate(${i * 5}px,${-i * 5}px) rotate(${(i - 1) * 4}deg)` }}>
+            <Sheet stapled={!!r.staple} lines={r.order.kind === 'scan' ? 2 : 4} />
+          </span>
+        ))}
+      </span>
+      <b>
+        #{first.order.id} 건네주기{ready.length > 1 ? ` · ${ready.length}건` : ''}
+        <small className="hint-key"> Space</small>
+      </b>
+    </button>
+  );
+}
+
 function Counter() {
-  const order=useGame(g=>g.active);
-  const dispatch=useGameStore(s=>s.dispatch);
-  const waiting=useGame(g=>g.queue);
-  const title=useGame(g=>g.phase==='TITLE');
-  const paid=useGame(g=>g.clock-g.resultShownAt<3.2?g.settlement:null);
-  const grade=paid?.tags.length?'error':paid?.perfect?'perfect':'good';
-  const printing=useGame(g=>g.printing);
-  const tray=useGame(g=>g.tray);
-  const notice=useGame(g=>g.notice);
-  const request=order && [
-    order.urgent?'급해요!':order.revised?'한 부 추가해서':'',
-    getForm(order.formId).name+' '+order.copies+'부 부탁해요!',
-    order.paper==='A3'?'A3로':order.paper==='special'?'특수용지로':'',
-    order.color==='color'?'컬러':'',order.duplex==='duplex'?'양면':'',
-    order.staple?'스테이플러도 콕!':''].filter(Boolean).join(' ');
-  return <section aria-label="출력 가게" className={'shop-scene '+(title?'':'open-counter')}>
-    <div className="counter-stage">
-    <div className="shop-picture">
-      <svg viewBox="16 96 928 823" preserveAspectRatio="none" aria-hidden="true">
-        <image href={ART} width="1671" height="941"/>
-        {/* Keep the clerk silhouette where the sample speech crossed its ear. */}
-        <path fill="white" d="M320 96H944V403H644V510H555V416H401V375H320Z"/>
-        <path fill="white" d="M327 367H435V414H401V384H327Z"/>
-        <path fill="black" d="M354 406V396H357V388H362V383H368V379H387V381H394V386H398V393H402V415H354Z"/>
-        {!title && <g>
-          <path fill="white" d="M480 697H500L516 656V602H555L570 571H639L672 575L696 589L743 620L779 673V722H827V904H480Z"/>
-          <path stroke="#111" strokeWidth="5" fill="white" d="M510 624H588L617 669V714H478M478 693H617M588 624V714M480 854H946"/>
-          <path stroke="#111" strokeWidth="4" fill="white" d="M653 570V636H719V646H731V635H754M653 588H754M653 611H754M674 595H695"/>
-        </g>}
-      </svg>
-    </div>
-    {!title && <>
-      <div className="animal-line">
-        {waiting.map(o=><button key={o.id} className={o.patience<9?'restless':''} aria-label={'대기 손님 '+o.id+'번'} onClick={()=>dispatch({type:'PICK',id:o.id})}>
-          <span>{o.patience<9?'!! ':''}#{o.id}</span><Pet order={o}/>
-        </button>)}
+  const order = useGame((g) => g.active);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const waiting = useGame((g) => g.queue);
+  const title = useGame((g) => g.phase === 'TITLE');
+  const handoff = useGame((g) => g.handoff);
+  const paid = useGame((g) => (g.clock - g.resultShownAt < 3.2 ? g.settlement : null));
+  const grade = paid?.tags.length ? 'error' : paid?.perfect ? 'perfect' : 'good';
+  const printing = useGame((g) => g.printing);
+  const tray = useGame((g) => g.tray);
+  const ready = useGame((g) => g.ready.length);
+  const closed = useGame((g) => g.closed);
+  const notice = useGame((g) => g.notice);
+  const held = useGame((g) => g.held);
+  const greeting = !!order && order.greet > 0;
+  const guest = handoff?.order ?? order;
+  const mood = handoff ? (handoff.result.walkout ? 'walk' : handoff.result.tags.length ? 'bad' : 'happy') : '';
+
+  let bubble: React.ReactNode;
+  if (handoff) {
+    bubble = (
+      <>
+        <small>
+          #{handoff.order.id} · {handoff.order.customer.name}
+        </small>
+        <b className="line">{handoff.line}</b>
+      </>
+    );
+  } else if (order && greeting) {
+    bubble = (
+      <>
+        <small>
+          #{order.id} · {order.customer.name} {order.customer.role}
+        </small>
+        <b className="line">{order.chat}</b>
+        <span className="next-mark">▼</span>
+      </>
+    );
+  } else if (order) {
+    bubble = (
+      <>
+        <small>
+          #{order.id} · {order.customer.name} {order.urgent ? ' · 긴급 +500원' : order.revised ? ' · 부수 변경' : ''}
+        </small>
+        <b>{order.speech}</b>
+        <div className="shop-tags">
+          {order.tags.map((tag, i) => (
+            <span key={tag} className={i === 0 && order.kind !== 'print' ? 'kind' : ''}>
+              {tag}
+            </span>
+          ))}
+          <em>♡</em>
+        </div>
+      </>
+    );
+  } else {
+    bubble = ready ? '완성품을 건네주세요!' : tray.length ? '출력물을 제본해 주세요!' : printing ? '작업 중이에요…' : closed ? '오늘 업무 끝! 수고했어요.' : '다음 손님을 기다리는 중…';
+  }
+
+  return (
+    <section aria-label="제본실 카운터" className={'shop-scene ' + (title ? '' : 'open-counter')}>
+      <div className="counter-stage">
+        <div className="shop-picture">
+          <svg viewBox="16 96 928 823" preserveAspectRatio="none" aria-hidden="true">
+            <image href={ART} width="1671" height="941" />
+            {/* Keep the clerk silhouette where the sample speech crossed its ear. */}
+            <path fill="white" d="M320 96H944V403H644V510H555V416H401V375H320Z" />
+            <path fill="white" d="M327 367H435V414H401V384H327Z" />
+            <path fill="black" d="M354 406V396H357V388H362V383H368V379H387V381H394V386H398V393H402V415H354Z" />
+            {!title && (
+              <g>
+                <path fill="white" d="M480 697H500L516 656V602H555L570 571H639L672 575L696 589L743 620L779 673V722H827V904H480Z" />
+                <path stroke="#111" strokeWidth="5" fill="white" d="M510 624H588L617 669V714H478M478 693H617M588 624V714M480 854H946" />
+                <path stroke="#111" strokeWidth="4" fill="white" d="M653 570V636H719V646H731V635H754M653 588H754M653 611H754M674 595H695" />
+              </g>
+            )}
+          </svg>
+        </div>
+        {!title && (
+          <>
+            <div className="animal-line">
+              {waiting.map((o) => (
+                <button key={o.id} className={o.patience < 9 ? 'restless' : ''} aria-label={'대기 손님 ' + o.id + '번'} onClick={() => dispatch({ type: 'PICK', id: o.id })}>
+                  <span>
+                    {o.patience < 9 ? '!! ' : ''}#{o.id}
+                  </span>
+                  <Pet order={o} />
+                </button>
+              ))}
+            </div>
+            {guest && (
+              <div key={'pet-' + guest.id + (handoff ? '-h' : '')} className={'guest ' + mood}>
+                <Pet order={guest} waiting={!handoff} />
+                {handoff && !handoff.result.walkout && (
+                  <span className="handed">
+                    <Sheet stapled={!!handoff.result.staple} />
+                  </span>
+                )}
+              </div>
+            )}
+            {!handoff && order?.original === 'customer' && (
+              <button key={'orig-' + order.id} className="original-offer" onClick={() => dispatch({ type: 'RECEIVE' })} aria-label="원본 받기">
+                <Sheet lines={5} />
+                <b>
+                  원본 받기 <small className="hint-key">G</small>
+                </b>
+              </button>
+            )}
+            {held !== null && (
+              <div className="in-hand" aria-live="polite">
+                <Sheet lines={5} />
+                <b>#{held} 원본 들고 있음</b>
+              </div>
+            )}
+            <Pickup />
+            <div
+              key={'talk-' + (handoff ? 'h' + handoff.order.id : (order?.id ?? 0) + (greeting ? 'g' : 'r'))}
+              className={'shop-bubble anim-pop' + (greeting ? ' greeting' : '') + (handoff ? ' reaction ' + mood : '')}
+              aria-live="polite"
+              onClick={() => greeting && dispatch({ type: 'SKIP_GREET' })}
+            >
+              {bubble}
+            </div>
+            <div className="counter-feedback">
+              {paid && (
+                <div key={paid.orderId} role="status" className={'paid-slip ' + grade}>
+                  <b>
+                    #{paid.orderId} {grade === 'error' ? '실수!' : grade === 'perfect' ? 'PERFECT!' : 'GOOD!'}
+                  </b>
+                  <strong>
+                    {paid.net >= 0 ? '+' : ''}
+                    {formatWon(paid.net)}
+                  </strong>
+                  {paid.tags.length > 0 && <small>{paid.tags.join(' · ')}</small>}
+                </div>
+              )}
+              {notice && <div className={'shop-note' + (/빗나감|초과|부족|떨어|비었/.test(notice.text) ? ' miss' : '')}>{notice.text}</div>}
+            </div>
+          </>
+        )}
       </div>
-      {order && <div key={'pet-'+order.id} className="guest"><Pet order={order}/></div>}
-      <div key={'talk-'+(order?.id??0)} className="shop-bubble anim-pop" aria-live="polite">
-        {order ? <>
-          <small>#{order.id} · {order.customer.name} {order.urgent?' · 긴급 +500원':order.revised?' · 부수 변경':''}</small>
-          <b>{request}</b>
-          <div className="shop-tags">{order.tags.map(tag=><span key={tag}>{tag}</span>)}<em>♡</em></div>
-        </> : tray.length ? '출력물을 제본해 주세요!' : printing ? '인쇄 중이에요…' : '다음 손님을 기다리는 중…'}
-      </div>
-      <div className="counter-feedback">
-        {paid && <div key={paid.orderId} role="status" className={'paid-slip '+grade}>
-          <b>#{paid.orderId} {grade==='error'?'실수!':grade==='perfect'?'PERFECT!':'GOOD!'}</b>
-          <strong>{paid.net>=0?'+':''}{formatWon(paid.net)}</strong>
-          {paid.tags.length>0 && <small>{paid.tags.join(' · ')}</small>}
-        </div>}
-        {notice && <div className={'shop-note'+(/빗나감|대기 시간 초과/.test(notice.text)?' miss':'')}>{notice.text}</div>}
-      </div>
-    </>}
-    </div>
-    {!title && <Tickets/>}
-  </section>;
+      {!title && <Tickets />}
+    </section>
+  );
 }
 
 function Shelf() {
-  const selected=useGame(g=>g.settings.formId);
-  const dispatch=useGameStore(s=>s.dispatch);
-  const [more,setMore]=useState(false);
-  const forms=more?FORMS.filter(f=>f.trapOf):MAIN_FORMS;
-  return <section className="shop-shelf" aria-label="서식 선택">
-    <h2>서식 선택</h2>
-    <button className="second-shelf" onClick={()=>setMore(!more)}>{more?'‹ 기본 서식':'다른 서식 ›'}</button>
-    <div className={more?'reams alternate':'reams'}>
-      {forms.map(f=>{
-        const n=MAIN_FORMS.findIndex(m=>m.id===(f.trapOf??f.id));
-        return <button key={f.id} title={f.name+' ('+(FORMS.indexOf(f)+1)+')'} aria-pressed={selected===f.id}
-          onClick={()=>dispatch({type:'SELECT_FORM',formId:f.id})}>
-          <svg viewBox="0 0 120 100" aria-hidden="true" fill="white" stroke="#111" strokeWidth="4" strokeLinejoin="round">
-            {[22,12,2].map(y=><g key={y} transform={'translate(0 '+y+')'}>
-              <path d="M8 56L41 5H111V18L80 68H8Z"/><path d="M8 56H80L111 5M80 56V68" fill="none"/>
-            </g>)}
-            <g transform="translate(46 19) skewX(-32)" stroke="#555" strokeWidth="2" fill="none">
-              {n===0 && <path d="M0 0H46V24H0ZM0 8H46M0 16H46M16 0V24M31 0V24"/>}
-              {n===1 && <path d="M4 0H43M0 9H48M0 17H48M0 25H36"/>}
-              {n===2 && <><path d="M3 0H36M0 9H38"/><circle cx="41" cy="22" r="6"/></>}
-              {n===3 && <path d="M0 0H46V24H0ZM0 0L23 16L46 0"/>}
-              {n===4 && <path d="M0 0h18v9H0zM26 0h18v9H26zM0 15h18v9H0zM26 15h18v9H26z"/>}
-            </g>
-          </svg>
-          <span>{f.name}</span>
-        </button>
+  const selected = useGame((g) => g.settings.formId);
+  const mode = useGame((g) => g.settings.mode);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const [more, setMore] = useState(false);
+  const forms = more ? FORMS.filter((f) => f.trapOf) : MAIN_FORMS;
+  const off = mode !== 'print';
+  return (
+    <section className={'shop-shelf' + (off ? ' off' : '')} aria-label="서식 선택">
+      <h2>서식 선택</h2>
+      <button className="second-shelf" onClick={() => setMore(!more)}>
+        {more ? '‹ 기본 서식' : '다른 서식 ›'}
+      </button>
+      {off && <div className="shelf-off">{mode === 'copy' ? '복사' : '스캔'}는 서식 없이 원본으로 작업해요</div>}
+      <div className={more ? 'reams alternate' : 'reams'}>
+        {forms.map((f) => {
+          const n = MAIN_FORMS.findIndex((m) => m.id === (f.trapOf ?? f.id));
+          return (
+            <button key={f.id} title={f.name + ' (' + (FORMS.indexOf(f) + 1) + ')'} aria-pressed={!off && selected === f.id} onClick={() => dispatch({ type: 'SELECT_FORM', formId: f.id })}>
+              <svg viewBox="0 0 120 100" aria-hidden="true" fill="white" stroke="#111" strokeWidth="4" strokeLinejoin="round">
+                {[22, 12, 2].map((y) => (
+                  <g key={y} transform={'translate(0 ' + y + ')'}>
+                    <path d="M8 56L41 5H111V18L80 68H8Z" />
+                    <path d="M8 56H80L111 5M80 56V68" fill="none" />
+                  </g>
+                ))}
+                <g transform="translate(46 19) skewX(-32)" stroke="#555" strokeWidth="2" fill="none">
+                  {n === 0 && <path d="M0 0H46V24H0ZM0 8H46M0 16H46M16 0V24M31 0V24" />}
+                  {n === 1 && <path d="M4 0H43M0 9H48M0 17H48M0 25H36" />}
+                  {n === 2 && <path d="M0 0H46V7H0ZM6 12H40M6 18H40M6 24H28" />}
+                  {n === 3 && <path d="M0 0H46V24H0ZM0 0L23 16L46 0" />}
+                  {n === 4 && <path d="M0 0h18v9H0zM26 0h18v9H26zM0 15h18v9H0zM26 15h18v9H26z" />}
+                </g>
+              </svg>
+              <span>{f.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** 누르고 있으면 점점 빨라지며 반복 (부수 조절 손맛) */
+function useRepeat(fn: () => void) {
+  const timer = useRef<number | undefined>(undefined);
+  const stop = () => window.clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      fn();
+      let delay = 360;
+      const loop = () => {
+        fn();
+        delay = Math.max(45, delay * 0.78);
+        timer.current = window.setTimeout(loop, delay);
+      };
+      timer.current = window.setTimeout(loop, delay);
+    },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+    onClick: (e: React.MouseEvent) => {
+      // 키보드(Enter/Space)로 누른 경우에만 클릭으로 처리
+      if (!e.detail) fn();
+    },
+  };
+}
+
+const MODE_LABEL: Record<JobKind, string> = { print: '인쇄', copy: '복사', scan: '스캔' };
+
+function Cartridges({ onOpen, open }: { onOpen: () => void; open: boolean }) {
+  const toner = useGame((g) => g.toner);
+  const stock = useGame((g) => g.tonerStock);
+  const deliveries = useGame((g) => g.deliveries);
+  const s = useGame((g) => g.settings);
+  const big = useGame((g) => g.upgrades.bigToner);
+  const low = lackingToner(toner, tonerUsage(s, big));
+  return (
+    <button className="cartridges" aria-label="토너 관리" aria-expanded={open} onClick={onOpen}>
+      {CHANNELS.map((ch) => {
+        const pending = deliveries.some((d) => d.ch === ch);
+        return (
+          <span key={ch} className={(low.includes(ch) || toner[ch] < 12 ? 'low ' : '') + (pending ? 'coming' : '')}>
+            <i style={{ height: Math.max(0, toner[ch]) + '%', background: TONER_COLORS[ch] }} />
+            <b>{ch.toUpperCase()}</b>
+            {stock[ch] > 0 && <em>+{stock[ch]}</em>}
+          </span>
+        );
       })}
-    </div>
-  </section>;
+    </button>
+  );
 }
+
+function TonerMenu({ close }: { close: () => void }) {
+  const toner = useGame((g) => g.toner);
+  const stock = useGame((g) => g.tonerStock);
+  const deliveries = useGame((g) => g.deliveries);
+  const big = useGame((g) => g.upgrades.bigToner);
+  const dispatch = useGameStore((s) => s.dispatch);
+  return (
+    <>
+      <button className="shop-dismiss" aria-label="토너 메뉴 닫기" onClick={close} />
+      <div className="shop-ink" role="dialog" aria-label="토너 관리">
+        <div className="ink-head">
+          <span>
+            토너{big ? ' · 대용량' : ''} <small>주문 {money(TONER_PRICE)} · 배송 {TONER_DELIVERY}초</small>
+          </span>
+          <button onClick={close}>닫기</button>
+        </div>
+        {CHANNELS.map((ch) => {
+          const eta = deliveries.filter((d) => d.ch === ch).map((d) => Math.ceil(d.eta));
+          const full = toner[ch] >= 99.5;
+          return (
+            <div key={ch} className="ink-row">
+              <b style={{ background: TONER_COLORS[ch], color: ch === 'y' ? '#111' : 'white' }}>{ch.toUpperCase()}</b>
+              <span className="meter">
+                <i style={{ width: Math.max(0, toner[ch]) + '%', background: TONER_COLORS[ch] }} />
+                <small>{Math.floor(toner[ch])}%</small>
+              </span>
+              <span className="stock">
+                예비 {stock[ch]}
+                {eta.length > 0 && <em>배송 {eta[0]}초</em>}
+              </span>
+              <button disabled={full || !stock[ch]} onClick={() => dispatch({ type: 'REPLACE_TONER', channel: ch })}>
+                교체
+              </button>
+              <button disabled={stock[ch] + eta.length >= TONER_STOCK_LIMIT} onClick={() => dispatch({ type: 'ORDER_TONER', channel: ch })}>
+                주문
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function Controls() {
-  const s=useGame(g=>g.settings);
-  const busy=useGame(g=>!!g.spool);
-  const full=useGame(g=>g.tray.length>=TRAY_LIMIT);
-  const active=useGame(g=>!!g.active);
-  const dispatch=useGameStore(st=>st.dispatch);
-  const toner=useGame(g=>g.toner);
-  const [open,setOpen]=useState(false);
-  const canPrint=active && !!s.formId && !busy && !full;
-  const shown=s;
-  const channels:TonerChannel[]=['c','m','y','k'];
-  const low=lackingToner(toner,tonerUsage(s));
-  return <section className="shop-controls" aria-label="복합기 설정">
-    <h2>복합기 설정</h2>
-    <div className="options">
-      <div>{(['mono','color'] as const).map((color,i)=><button key={color} aria-pressed={s.color===color} onClick={()=>dispatch({type:'SET_COLOR',color})}>{i?'컬러':'흑백'}</button>)}</div>
-      <div>{(['simplex','duplex'] as const).map((duplex,i)=><button key={duplex} aria-pressed={s.duplex===duplex} onClick={()=>dispatch({type:'SET_DUPLEX',duplex})}>{i?'양면':'단면'}</button>)}</div>
-      <div>{(['A4','A3','special'] as const).map(paper=><button key={paper} aria-pressed={s.paper===paper} onClick={()=>dispatch({type:'SET_PAPER',paper})}>{paper==='special'?'특수':paper}</button>)}</div>
-      <div className="quantity"><button aria-label="부수 감소" disabled={s.copies<=1} onClick={()=>dispatch({type:'ADJUST_COPIES',delta:-1})}>−</button>{s.copies}<button aria-label="부수 증가" disabled={s.copies>=MAX_COPIES} onClick={()=>dispatch({type:'ADJUST_COPIES',delta:1})}>+</button></div>
-    </div>
-    <div className="run-row">
-      <button className="cartridges" aria-label="토너 관리" aria-expanded={open} onClick={()=>setOpen(!open)}>
-        {channels.map(ch=><span key={ch} style={{color:low.includes(ch)?'#c00':'#111'}}>{ch.toUpperCase()}<i style={{width:toner[ch]+'%'}}/></span>)}
-      </button>
-      <button className="readout" aria-label="설정 초기화" title="설정 초기화 (R)" onClick={()=>dispatch({type:'RESET_SETTINGS'})}>
-        {shown.formId?getForm(shown.formId).name+' · '+shown.copies+'부':'서식 선택'} ↺
-      </button>
-      <button className="print-now" disabled={!canPrint} onClick={()=>dispatch({type:'PRINT'})}>
-        <svg aria-hidden="true" viewBox="0 0 28 26" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round"><path d="M6 9V2H22V9M6 20H2V9H26V20H22M6 15H22V24H6ZM9 19H19"/></svg>
-        {busy?'인쇄 중':full?'제본 먼저':'인쇄 시작'}
-      </button>
-    </div>
-    {open && <><button className="shop-dismiss" aria-label="토너 메뉴 닫기" onClick={()=>setOpen(false)}/>
-    <div className="shop-ink"><div>토너 교체 · 개당 {money(TONER_REFILL_COST)} <button onClick={()=>setOpen(false)}>닫기</button></div>
-    {channels.map(ch=><button key={ch} disabled={toner[ch]>=99.5} onClick={()=>{dispatch({type:'REFILL_TONER',channel:ch});setOpen(false)}}>{ch.toUpperCase()} {Math.floor(toner[ch])}% 교체</button>)}</div></>}
-  </section>;
+  const s = useGame((g) => g.settings);
+  const busy = useGame((g) => !!g.spool);
+  const full = useGame((g) => g.tray.length >= TRAY_LIMIT || g.ready.length >= READY_LIMIT);
+  const active = useGame((g) => g.active);
+  const glass = useGame((g) => g.glass);
+  const dispatch = useGameStore((st) => st.dispatch);
+  const [open, setOpen] = useState(false);
+  const scan = s.mode === 'scan';
+  const ready = s.mode === 'print' ? !!s.formId : !!active && glass === active.id;
+  const canPrint = !!active && ready && !busy && !full;
+  const minus = useRepeat(() => dispatch({ type: 'ADJUST_COPIES', delta: -1 }));
+  const plus = useRepeat(() => dispatch({ type: 'ADJUST_COPIES', delta: 1 }));
+  const readout =
+    s.mode === 'print'
+      ? s.formId
+        ? getForm(s.formId).name + ' · ' + s.copies + '부'
+        : '서식 선택'
+      : glass !== null
+        ? `원본 #${glass}` + (scan ? ' 스캔' : ' · ' + s.copies + '부')
+        : '원본을 올려 주세요';
+  return (
+    <section className="shop-controls" aria-label="복합기 설정">
+      <h2>복합기 설정</h2>
+      <div className="mode-tabs" role="tablist" aria-label="작업 종류">
+        {(['print', 'copy', 'scan'] as const).map((m) => (
+          <button key={m} role="tab" aria-selected={s.mode === m} onClick={() => dispatch({ type: 'SET_MODE', mode: m })}>
+            {MODE_LABEL[m]}
+          </button>
+        ))}
+      </div>
+      <div className="options">
+        <div>
+          {(['mono', 'color'] as const).map((color, i) => (
+            <button key={color} aria-pressed={s.color === color} onClick={() => dispatch({ type: 'SET_COLOR', color })}>
+              {i ? '컬러' : '흑백'}
+            </button>
+          ))}
+        </div>
+        <div>
+          {(['simplex', 'duplex'] as const).map((duplex, i) => (
+            <button key={duplex} aria-pressed={s.duplex === duplex} onClick={() => dispatch({ type: 'SET_DUPLEX', duplex })}>
+              {i ? '양면' : '단면'}
+            </button>
+          ))}
+        </div>
+        <div className={scan ? 'muted' : ''}>
+          {(['A4', 'A3', 'special'] as const).map((paper) => (
+            <button key={paper} disabled={scan} aria-pressed={!scan && s.paper === paper} onClick={() => dispatch({ type: 'SET_PAPER', paper })}>
+              {paper === 'special' ? '특수' : paper}
+            </button>
+          ))}
+        </div>
+        <div className={'quantity' + (scan ? ' muted' : '')}>
+          <button aria-label="부수 감소" disabled={scan || s.copies <= 1} {...minus}>
+            −
+          </button>
+          <span key={s.copies} className="count">
+            {scan ? 1 : s.copies}
+          </span>
+          <button aria-label="부수 증가" disabled={scan || s.copies >= MAX_COPIES} {...plus}>
+            +
+          </button>
+        </div>
+      </div>
+      <div className="run-row">
+        <Cartridges open={open} onOpen={() => setOpen(!open)} />
+        <button className="readout" aria-label="설정 초기화" title="설정 초기화 (R)" onClick={() => dispatch({ type: 'RESET_SETTINGS' })}>
+          {readout} ↺
+        </button>
+        <button className="print-now" disabled={!canPrint} onClick={() => dispatch({ type: 'PRINT' })}>
+          <svg aria-hidden="true" viewBox="0 0 28 26" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
+            <path d="M6 9V2H22V9M6 20H2V9H26V20H22M6 15H22V24H6ZM9 19H19" />
+          </svg>
+          {busy ? '작업 중' : full ? '정리 먼저' : MODE_LABEL[s.mode] + ' 시작'}
+        </button>
+      </div>
+      {open && <TonerMenu close={() => setOpen(false)} />}
+    </section>
+  );
 }
 
-function PrinterStatus(){
-  const spool=useGame(g=>g.spool);
-  const printing=useGame(g=>g.printing);
-  const fault=useGame(g=>g.fault);
-  const dispatch=useGameStore(s=>s.dispatch);
-  if(!spool||!printing)return null;
-  return <div className={'press-progress '+(fault?'jammed':'')} role="status">
-    {fault ? <button onClick={()=>dispatch({type:'FIX',fault})}>
-      {fault==='jam'?'용지 걸림!  ↗ 종이 빼기':'용지 부족!  ＋ 용지 채우기'}
-    </button> : <><b>#{printing.id} 인쇄 중 · {(spool.duration-spool.elapsed).toFixed(1)}초</b>
-    <div><i style={{width:100*spool.elapsed/spool.duration+'%'}}/></div></>}
-  </div>
+function PrinterStatus() {
+  const spool = useGame((g) => g.spool);
+  const printing = useGame((g) => g.printing);
+  const job = useGame((g) => g.job);
+  const fault = useGame((g) => g.fault);
+  const dispatch = useGameStore((s) => s.dispatch);
+  if (!spool || !printing || !job) return null;
+  return (
+    <div className={'press-progress ' + (fault ? 'jammed' : '')} role="status">
+      {fault === 'jam' ? (
+        <button onClick={() => dispatch({ type: 'FIX', fault })}>용지 걸림!  ↗ 눌러서 종이 빼기</button>
+      ) : fault === 'paper' ? (
+        <div className="need-paper">{paperName(job.paper)} 용지 없음 · 아래 급지대를 채워 주세요 ↓</div>
+      ) : (
+        <>
+          <b>
+            #{printing.id} {job.mode === 'scan' ? '스캔' : job.mode === 'copy' ? '복사' : '인쇄'} 중 · {(spool.duration - spool.elapsed).toFixed(1)}초
+          </b>
+          <div>
+            <i style={{ width: (100 * spool.elapsed) / spool.duration + '%' }} />
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
-function PaperFeed(){
-  const spool=useGame(g=>g.spool);
-  const fault=useGame(g=>g.fault);
-  const tray=useGame(g=>g.tray);
+/** 복합기 뚜껑 위 스캐너 유리: 원본을 올려놓는 자리 */
+function ScannerGlass() {
+  const held = useGame((g) => g.held);
+  const glass = useGame((g) => g.glass);
+  const printing = useGame((g) => g.printing);
+  const job = useGame((g) => g.job);
+  const dispatch = useGameStore((s) => s.dispatch);
+  if (held === null && glass === null) return null;
+  const working = glass !== null && printing?.id === glass;
+  if (held !== null) {
+    return (
+      <button className={'scanner-glass place' + (glass !== null ? ' blocked' : '')} onClick={() => dispatch({ type: 'PLACE' })}>
+        <Sheet lines={5} />
+        <b>{glass !== null ? `#${glass} 원본이 있어요` : `여기에 #${held} 원본 올려놓기`}</b>
+        <small className="hint-key">G</small>
+      </button>
+    );
+  }
+  return (
+    <button className={'scanner-glass' + (working ? ' working' : '')} disabled={working} onClick={() => dispatch({ type: 'LIFT' })} title="눌러서 원본 다시 집기">
+      <Sheet lines={5} />
+      <b>
+        #{glass} 원본 · {working ? (job?.mode === 'scan' ? '스캔 중' : '복사 중') : '대기'}
+      </b>
+    </button>
+  );
+}
+
+function PaperFeed() {
+  const spool = useGame((g) => g.spool);
+  const fault = useGame((g) => g.fault);
+  const tray = useGame((g) => g.tray);
+  const job = useGame((g) => g.job);
   // The simulation clock stops during a jam, pause or refill.
-  const sheets=useGame(g=>g.job?.copies??1);
-  const count=spool ? sheets*spool.elapsed/spool.duration : 0;
-  const progress=Math.min(1,(count%1)*1.17);
-  const step=Math.floor(progress*14)/14;
-  const stack=Math.min(3,tray.length+Math.floor(count));
-  return <div className="slot">
-    <svg aria-hidden="true" viewBox="0 0 200 130" className="feed">
-      <rect x="14" y="10" width="172" height="31" rx="3" fill="#111"/>
-      <rect x="24" y="19" width="151" height="4" fill="#666"/>
-      <svg y="25" width="200" height="105" overflow="hidden">
-        {Array.from({length:stack},(_,i)=><path key={i} transform={'translate(0 '+(9-i*4)+')'}
-          d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4"/>)}
-        {(stack>0 || (spool && fault!=='paper')) &&
-          <g transform={'translate(0 '+(spool && fault!=='paper' ? Math.round((step-1)*84):0)+')'} className={'moving-page feed-step-'+Math.min(3,Math.floor(progress*4))}>
-            <path d="M37 -4H164L141 81H9Z" fill="white" stroke="#111" strokeWidth="4"/>
-            <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4"/>
-          </g>}
+  const sheets = job?.mode === 'scan' ? 0 : (job?.copies ?? 1);
+  const count = spool && sheets ? (sheets * spool.elapsed) / spool.duration : 0;
+  const progress = Math.min(1, (count % 1) * 1.17);
+  const step = Math.floor(progress * 14) / 14;
+  const stack = Math.min(3, tray.length + Math.floor(count));
+  const feeding = !!spool && sheets > 0 && fault !== 'paper';
+  return (
+    <div className="slot">
+      <svg aria-hidden="true" viewBox="0 0 200 130" className="feed">
+        <rect x="14" y="10" width="172" height="31" rx="3" fill="#111" />
+        <rect x="24" y="19" width="151" height="4" fill="#666" />
+        <svg y="25" width="200" height="105" overflow="hidden">
+          {Array.from({ length: stack }, (_, i) => (
+            <path key={i} transform={'translate(0 ' + (9 - i * 4) + ')'} d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4" />
+          ))}
+          {(stack > 0 || feeding) && (
+            <g transform={'translate(0 ' + (feeding ? Math.round((step - 1) * 84) : 0) + ')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
+              <path d="M37 -4H164L141 81H9Z" fill="white" stroke="#111" strokeWidth="4" />
+              <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4" />
+            </g>
+          )}
+        </svg>
       </svg>
-    </svg>
-    {tray.length>0 && <span className="bound-number">#{tray[0].order.id} 제본 · {tray.length}건</span>}
-    {!tray.length && spool && fault!=='paper' && <span className="bound-number">{Math.floor(count)+1} / {sheets}장</span>}
-  </div>;
+      {tray.length > 0 && (
+        <span className="bound-number">
+          #{tray[0].order.id} 제본 · {tray.length}건
+        </span>
+      )}
+      {!tray.length && feeding && (
+        <span className="bound-number">
+          {Math.min(sheets, Math.floor(count) + 1)} / {sheets}장
+        </span>
+      )}
+    </div>
+  );
 }
 
 function Output() {
-  const pins=useGame(g=>g.pins);
-  const staple=useGame(g=>g.staple);
-  const dispatch=useGameStore(s=>s.dispatch);
-  const on=!!staple && pins>0;
-  const pos=on?gaugePosition(staple.t,staple.speed):.57;
-  const point=(t:number,r:number)=>{
-    const a=(t-.5)*1.96;
-    return [150+Math.sin(a)*r,182-Math.cos(a)*r].join(' ');
+  const pins = useGame((g) => g.pins);
+  const staple = useGame((g) => g.staple);
+  const finisher = useGame((g) => g.upgrades.finisher);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const on = !!staple && pins > 0;
+  const pos = on ? gaugePosition(staple.t, staple.speed) : 0.57;
+  const point = (t: number, r: number) => {
+    const a = (t - 0.5) * 1.96;
+    return [150 + Math.sin(a) * r, 182 - Math.cos(a) * r].join(' ');
   };
-  const shape=(left:number,right:number)=>'M'+point(left,142)+' A142 142 0 0 1 '+point(right,142)+' L'+point(right,119)+' A119 119 0 0 0 '+point(left,119)+'Z';
-  const hit=()=>dispatch({type:pins?'STAPLE_HIT':'RELOAD_PINS'});
-  return <button className={'shop-output '+(on?'strike':'')} disabled={!on && pins>0} aria-label={pins?"스테이플 찍기":"제본심 보충"}
-    onPointerDown={e=>{if(on||!pins){e.preventDefault();hit()}}} onClick={e=>{if(!e.detail)hit()}}>
-    <PaperFeed/>
-    <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
-      <g textAnchor="middle" fontSize="22" fontWeight="900"><text x="43" y="48">GOOD</text><text x="150" y="28">PERFECT</text><text x="257" y="48">GOOD</text></g>
-      <g stroke="#111" strokeWidth="4"><path d={shape(0,1)} fill="white"/>
-        <path d={shape(.5-GOOD_HALF,.5+GOOD_HALF)} fill={on?'#ddd':'white'}/>
-        <path d={shape(.5-PERFECT_HALF,.5+PERFECT_HALF)} fill={on?'#111':'white'}/>
-      </g>
-      <g stroke="black" strokeWidth="5" fill="none" transform={'rotate('+((pos-.5)*112.3)+' 150 182)'}>
-        <path d="M150 151V72M140 84L150 72L160 84"/><circle fill="black" cx="150" cy="151" r="4"/>
-      </g>
-    </svg>
-    <div className="stapler"><Art box="1472 688 129 86"/><span>{!pins?'심 보충!':on?'지금 콕!':'SPACE'}</span></div>
-  </button>;
+  const shape = (left: number, right: number) =>
+    'M' + point(left, 142) + ' A142 142 0 0 1 ' + point(right, 142) + ' L' + point(right, 119) + ' A119 119 0 0 0 ' + point(left, 119) + 'Z';
+  const hit = () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
+  return (
+    <button
+      className={'shop-output ' + (on ? 'strike' : '')}
+      disabled={!on && pins > 0}
+      aria-label={pins ? '스테이플 찍기' : '제본심 보충'}
+      onPointerDown={(e) => {
+        if (on || !pins) {
+          e.preventDefault();
+          hit();
+        }
+      }}
+      onClick={(e) => {
+        if (!e.detail) hit();
+      }}
+    >
+      <PaperFeed />
+      <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
+        <g textAnchor="middle" fontSize="22" fontWeight="900">
+          <text x="43" y="48">GOOD</text>
+          <text x="150" y="28">PERFECT</text>
+          <text x="257" y="48">GOOD</text>
+        </g>
+        <g stroke="#111" strokeWidth="4">
+          <path d={shape(0, 1)} fill="white" />
+          <path d={shape(0.5 - GOOD_HALF, 0.5 + GOOD_HALF)} fill={on ? '#ddd' : 'white'} />
+          <path d={shape(0.5 - PERFECT_HALF, 0.5 + PERFECT_HALF)} fill={on ? '#111' : 'white'} />
+        </g>
+        <g stroke="black" strokeWidth="5" fill="none" transform={'rotate(' + (pos - 0.5) * 112.3 + ' 150 182)'}>
+          <path d="M150 151V72M140 84L150 72L160 84" />
+          <circle fill="black" cx="150" cy="151" r="4" />
+        </g>
+      </svg>
+      <div className="stapler">
+        <Art box="1472 688 129 86" />
+        <span>{!pins ? '심 보충!' : on ? '지금 콕!' : finisher ? 'AUTO' : 'SPACE'}</span>
+      </div>
+    </button>
+  );
+}
+
+/** 복합기 아래 급지대: 눌러서 용지 채우기 */
+function PaperTrays() {
+  const paper = useGame((g) => g.paper);
+  const big = useGame((g) => g.upgrades.bigTray);
+  const fault = useGame((g) => g.fault);
+  const jobPaper = useGame((g) => g.job?.paper);
+  const current = useGame((g) => g.settings.paper);
+  const dispatch = useGameStore((s) => s.dispatch);
+  return (
+    <div className="paper-trays" aria-label="급지대">
+      {(['A4', 'A3', 'special'] as Paper[]).map((p) => {
+        const cap = paperCapacity(p, big);
+        const ratio = paper[p] / cap;
+        const empty = fault === 'paper' && jobPaper === p;
+        return (
+          <button
+            key={p}
+            className={(empty ? 'empty ' : ratio < 0.2 ? 'low ' : '') + (current === p ? 'current' : '')}
+            aria-label={`${paperName(p)} 급지대 ${paper[p]}장 / ${cap}장, 눌러서 채우기`}
+            onClick={() => dispatch({ type: 'REFILL_PAPER', paper: p })}
+          >
+            <b>{paperName(p)}</b>
+            <span className="ream">
+              <i style={{ width: ratio * 100 + '%' }} />
+            </span>
+            <small>{paper[p]}</small>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function PrintShop() {
-  return <div className="print-shop">
-    <TopLine/>
-    <Counter/>
-    <section className="shop-machine" aria-label="복합기">
-      <Art className="lid" box="955 98 699 156"/>
-      <PrinterStatus/>
-      <Shelf/>
-      <Controls/>
-      <Output/>
-      <Art className="drawer" box="955 835 699 86"/>
-    </section>
-  </div>;
+  const title = useGame((g) => g.phase === 'TITLE');
+  return (
+    <div className="print-shop">
+      <TopLine />
+      <Counter />
+      <section className="shop-machine" aria-label="복합기">
+        <Art className="lid" box="955 98 699 156" />
+        {!title && <ScannerGlass />}
+        <PrinterStatus />
+        <Shelf />
+        <Controls />
+        <Output />
+        <div className="drawer-wrap">
+          <Art className="drawer" box="955 835 699 86" />
+          {!title && <PaperTrays />}
+        </div>
+      </section>
+    </div>
+  );
 }

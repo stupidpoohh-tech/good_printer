@@ -1,22 +1,24 @@
-import type { CustomerDef, FormId, Order, Paper } from '../types';
+import type { CustomerDef, FormId, JobKind, Order, Paper } from '../types';
 import { getForm } from './forms';
 import { pick } from '../utils/rng';
 
 export const CUSTOMERS: CustomerDef[] = [
-  { id: 'rookie', name: '김신입', role: '신입사원', palette: { skin: '#FFE0C7', hair: '#4A3426', shirt: '#BFE3FF', accent: '#2870FF' }, opener: ['저기… ', '죄송한데요, ', ''] },
-  { id: 'manager', name: '박팀장', role: '영업팀장', palette: { skin: '#F6D2B5', hair: '#2B2118', shirt: '#C8C2F5', accent: '#6F36FF' }, opener: ['급해요! ', '회의 5분 전이에요. ', ''] },
-  { id: 'hr', name: '이인사', role: '인사팀', palette: { skin: '#FFE6D2', hair: '#8A5A3C', shirt: '#FFD6E0', accent: '#E0577A' }, opener: ['안녕하세요~ ', '', '부탁 하나만요. '] },
-  { id: 'finance', name: '최회계', role: '재무팀', palette: { skin: '#F3D5BC', hair: '#5B4636', shirt: '#C9F2DD', accent: '#00A866' }, opener: ['정확하게요. ', '', '마감이라서요. '] },
-  { id: 'intern', name: '정인턴', role: '인턴', palette: { skin: '#FFE9D6', hair: '#C98A4B', shirt: '#FFE3A3', accent: '#E0A21B' }, opener: ['헉, ', '안녕하세요! ', ''] },
-  { id: 'visitor', name: '한방문', role: '외부 방문객', palette: { skin: '#EBC6A6', hair: '#3E3E46', shirt: '#D8D8D8', accent: '#00B7FF' }, opener: ['실례합니다. ', '', ''] },
+  { id: 'rookie', name: '김신입', role: '신입사원' },
+  { id: 'manager', name: '박팀장', role: '영업팀장' },
+  { id: 'hr', name: '이인사', role: '인사팀' },
+  { id: 'finance', name: '최회계', role: '재무팀' },
+  { id: 'intern', name: '정인턴', role: '인턴' },
+  { id: 'visitor', name: '한과장', role: '기획팀' },
 ];
 
-export const customerSprite = (id: string) => `/assets/sprites/customer_${id}.png`;
+export const MAX_COPIES = 30;
+/** 손님이 한마디 하는 시간(초). 이 동안은 인내심이 줄지 않음 */
+export const GREET_SECONDS = 2.2;
 
 const FORM_WEIGHTS: [FormId, number][] = [
   ['draft', 3],
   ['expense', 4],
-  ['employment', 2],
+  ['proposal', 2.5],
   ['official', 3],
   ['label', 1.5],
 ];
@@ -31,8 +33,23 @@ function weightedForm(rng: () => number): FormId {
   return 'draft';
 }
 
-export function buildTags(o: Pick<Order, 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple'>): string[] {
-  const tags = [getForm(o.formId).name, `${o.copies}부`];
+function pickKind(rng: () => number, day: number): JobKind {
+  const r = rng();
+  const copy = Math.min(0.26, 0.16 + day * 0.02);
+  const scan = Math.min(0.16, 0.08 + day * 0.015);
+  return r < copy ? 'copy' : r < copy + scan ? 'scan' : 'print';
+}
+
+export const KIND_LABEL: Record<JobKind, string> = { print: '인쇄', copy: '복사', scan: '스캔' };
+
+export function buildTags(o: Pick<Order, 'kind' | 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple'>): string[] {
+  if (o.kind === 'scan') {
+    const tags = ['스캔'];
+    if (o.duplex === 'duplex') tags.push('양면');
+    tags.push(o.color === 'color' ? '컬러' : '흑백');
+    return tags;
+  }
+  const tags = [o.kind === 'copy' ? '복사' : getForm(o.formId).name, `${o.copies}부`];
   if (o.duplex === 'duplex') tags.push('양면');
   if (o.color === 'color') tags.push('컬러');
   if (o.paper === 'A3') tags.push('A3');
@@ -41,42 +58,80 @@ export function buildTags(o: Pick<Order, 'formId' | 'copies' | 'duplex' | 'color
   return tags;
 }
 
-function buildSpeech(rng: () => number, c: CustomerDef, o: Omit<Order, 'speech' | 'tags' | 'id' | 'customer' | 'patience' | 'patienceMax'>): string {
-  const name = getForm(o.formId).name;
-  const parts = [`${pick(rng, c.opener)}${name} ${o.copies}부 부탁드려요.`];
-  if (o.duplex === 'duplex') parts.push(pick(rng, ['양면으로요.', '앞뒤로 뽑아 주세요.']));
-  if (o.color === 'color') parts.push(pick(rng, ['컬러로요!', '색이 들어가야 해요.']));
-  if (o.paper === 'A3') parts.push('A3로 크게요.');
-  if (o.paper === 'special') parts.push('라벨 용지에요.');
-  if (o.staple) parts.push(pick(rng, ['스테이플 찍어 주세요.', '한 묶음으로 찍어 주세요.']));
-  return parts.join(' ');
+// ── 대사 ───────────────────────────────────────────────────────
+const SMALL_TALK = [
+  '안녕하세요! 오늘 너무 춥지 않아요?',
+  '빨리 퇴근하고 싶어요…',
+  '어제 야근했더니 눈이 감겨요.',
+  '커피 한 잔 하고 왔어요~',
+  '팀장님이 찾으시기 전에 얼른요.',
+  '점심 뭐 드셨어요? 저는 아직이에요.',
+  '여기 오면 종이 냄새가 좋아요.',
+];
+const FORM_TALK: Partial<Record<FormId, string[]>> = {
+  draft: ['이번에는 한번에 통과해야 할 텐데요…', '결재 세 번째 올리는 거예요. 하하…'],
+  expense: ['이번 달 법카 정산이 밀렸어요…', '영수증 붙이다가 손 베일 뻔했어요.'],
+  proposal: ['오늘 오후에 PT 있어요. 떨려요…', '임원 보고용이라 넉넉히 필요해요!'],
+  official: ['대외 발송 건이에요. 중요해요!', '협력사에 오늘 꼭 보내야 해요.'],
+  label: ['택배 보낼 게 산더미예요…', '행사 명찰 붙이는 날이에요!'],
+};
+const KIND_TALK: Record<'copy' | 'scan', string[]> = {
+  copy: ['원본은 이거 하나뿐이에요. 조심히요!', '회의 자료인데 인원이 늘었어요.'],
+  scan: ['이거 파일로 좀 만들어 주세요.', '종이로 내면 안 받아 준대요…'],
+};
+
+function buildChat(rng: () => number, kind: JobKind, formId: FormId): string {
+  const special = kind === 'print' ? FORM_TALK[formId] : KIND_TALK[kind];
+  return special && rng() < 0.6 ? pick(rng, special) : pick(rng, SMALL_TALK);
+}
+
+export function buildSpeech(o: Pick<Order, 'kind' | 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple' | 'urgent' | 'revised'>): string {
+  const head = o.urgent ? '급해요! ' : o.revised ? '한 부 더해서 ' : '';
+  if (o.kind === 'scan') {
+    return `${head}이 ${getForm(o.formId).name} ${o.color === 'color' ? '컬러로' : '흑백으로'} 스캔 부탁해요.${o.duplex === 'duplex' ? ' 앞뒤 다요.' : ''}`;
+  }
+  const what = o.kind === 'copy' ? `이 원본 ${o.copies}부 복사` : `${getForm(o.formId).name} ${o.copies}부 출력`;
+  const extras = [o.paper === 'A3' ? 'A3' : o.paper === 'special' ? '라벨 용지' : '', o.color === 'color' ? '컬러' : '', o.duplex === 'duplex' ? '양면' : ''].filter(Boolean);
+  // 받침 있는 '양면'만 '으로', 나머지(A3·컬러·라벨 용지)는 '로'
+  const how = extras.length ? ` ${extras.join(' ')}${extras[extras.length - 1] === '양면' ? '으로' : '로'}요.` : '';
+  const tail = o.staple ? ' 스테이플러도 콕!' : '';
+  return `${head}${what} 부탁해요.${how}${tail}`;
 }
 
 export function patienceFor(day: number): number {
-  return Math.max(22, 42 - (day - 1) * 3);
+  return Math.max(36, 60 - (day - 1) * 3);
 }
 
 /** 일자·난수 기반 주문 생성 (같은 시드 → 같은 주문 순서 → 일일 랭킹 공정성) */
 export function generateOrder(rng: () => number, day: number, id: number): Order {
   const customer = pick(rng, CUSTOMERS);
-  const formId = weightedForm(rng);
-  const maxCopies = Math.min(9, 3 + day);
-  const copies = 1 + Math.floor(rng() * maxCopies);
+  const kind = pickKind(rng, day);
+  let formId = weightedForm(rng);
+  if (kind !== 'print' && formId === 'label') formId = 'official';
+  // 제안서는 회의·보고용이라 대량으로 뽑는 경향
+  const bulk = kind === 'print' && formId === 'proposal';
+  const copies =
+    kind === 'scan' ? 1 : bulk ? Math.min(MAX_COPIES, 10 + Math.floor(rng() * (6 + day * 2))) : 1 + Math.floor(rng() * Math.min(9, 3 + day));
   const duplex = rng() < Math.min(0.55, 0.25 + day * 0.05) ? 'duplex' : 'simplex';
   const color = rng() < Math.min(0.5, 0.2 + day * 0.05) ? 'color' : 'mono';
   let paper: Paper = 'A4';
-  if (formId === 'label') paper = 'special';
+  if (kind === 'scan') paper = 'A4';
+  else if (formId === 'label') paper = 'special';
   else if (rng() < Math.min(0.3, 0.08 + day * 0.04)) paper = 'A3';
-  const staple = formId !== 'label' && (copies >= 2 || duplex === 'duplex') && rng() < Math.min(0.75, 0.4 + day * 0.07);
+  const staple =
+    kind !== 'scan' && formId !== 'label' && (copies >= 2 || duplex === 'duplex') && rng() < Math.min(0.75, 0.4 + day * 0.07);
   const patienceMax = patienceFor(day);
-  const base = { formId, color, duplex, paper, copies, staple } as const;
+  const base = { kind, formId, color, duplex, paper, copies, staple } as const;
   return {
     id,
     customer,
     ...base,
     patience: patienceMax,
     patienceMax,
-    speech: buildSpeech(rng, customer, base),
+    chat: buildChat(rng, kind, formId),
+    greet: GREET_SECONDS,
+    speech: buildSpeech(base),
     tags: buildTags(base),
+    original: kind === 'print' ? undefined : 'customer',
   };
 }

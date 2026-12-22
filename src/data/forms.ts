@@ -24,8 +24,8 @@ export const FORMS: FormDef[] = [
   { id: 'draft_memo', name: '기안메모', trapOf: 'draft', basePrice: 600, tint: '#FFEBC0', layout: 'approval', note: '결재란 1칸', sprite: sprite('draft_memo') },
   { id: 'expense', name: '지출결의서', basePrice: 800, tint: '#C9F2DD', layout: 'table', note: '2026 개정', sprite: sprite('expense') },
   { id: 'expense_old', name: '지출결의서(구)', trapOf: 'expense', basePrice: 800, tint: '#DDEFE4', layout: 'table', note: '2019 구양식', sprite: sprite('expense_old') },
-  { id: 'employment', name: '재직서', basePrice: 1200, tint: '#D6E6FF', layout: 'cert', note: '국문·직인', sprite: sprite('employment') },
-  { id: 'employment_en', name: '재직서(영문)', trapOf: 'employment', basePrice: 1200, tint: '#E2ECFF', layout: 'cert', note: 'Certificate', sprite: sprite('employment_en') },
+  { id: 'proposal', name: '제안서', basePrice: 1200, tint: '#D6E6FF', layout: 'cert', note: '최종본', sprite: sprite('proposal') },
+  { id: 'proposal_draft', name: '제안서(초안)', trapOf: 'proposal', basePrice: 1200, tint: '#E2ECFF', layout: 'cert', note: 'DRAFT', sprite: sprite('proposal_draft') },
   { id: 'official', name: '공문', basePrice: 900, tint: '#E7DBFF', layout: 'letter', note: '수신·발신', sprite: sprite('official') },
   { id: 'label', name: '라벨지', basePrice: 1500, tint: '#FFD6E0', layout: 'labels', note: '3×7 라벨', sprite: sprite('label') },
 ];

@@ -1,4 +1,4 @@
-import type { ErrorTag, Order, PrintSettings, SettlementResult, StapleJudge, StapleOutcome, Toner } from '../types';
+import type { ErrorTag, JobKind, Order, Paper, PaperStock, PrintSettings, SettlementResult, StapleJudge, StapleOutcome, Toner } from '../types';
 import { getForm } from '../data/forms';
 
 export const PAPER_MULT = { A4: 1, A3: 1.6, special: 2.2 } as const;
@@ -8,22 +8,42 @@ export const ERROR_TAG_COST = 200;
 export const PAPER_WASTE_PER_PAGE = 30;
 export const STAPLE_EXTRA_MISS_COST = 300;
 export const STAPLE_MAX_MISSES = 3;
-export const TONER_REFILL_COST = 2000;
+/** 토너 한 통 주문 가격과 배송 시간(게임 초) */
+export const TONER_PRICE = 2000;
+export const TONER_DELIVERY = 14;
+/** 급지대 용량(장). 대용량 급지함은 2.5배 */
+export const PAPER_CAPACITY: PaperStock = { A4: 60, A3: 30, special: 20 };
+export const BIG_TRAY_MULT = 2.5;
+export function paperCapacity(paper: Paper, bigTray: boolean): number {
+  return Math.round(PAPER_CAPACITY[paper] * (bigTray ? BIG_TRAY_MULT : 1));
+}
 
 const round10 = (n: number) => Math.round(n / 10) * 10;
 
-export function pagesOf(s: Pick<PrintSettings, 'copies' | 'duplex'>): number {
+/** 인쇄면 수 (스캔은 종이에 찍지 않으므로 0) */
+export function pagesOf(s: Pick<PrintSettings, 'copies' | 'duplex'> & { mode?: JobKind }): number {
+  if (s.mode === 'scan') return 0;
   return s.copies * (s.duplex === 'duplex' ? 2 : 1);
 }
 
-export function orderPrice(o: Pick<Order, 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple'>): number {
-  const base = getForm(o.formId).basePrice;
+/** 급지대에서 빠지는 종이 장수 (양면은 한 장에 두 면) */
+export function sheetsOf(s: Pick<PrintSettings, 'copies' | 'mode'>): number {
+  return s.mode === 'scan' ? 0 : s.copies;
+}
+
+export const COPY_BASE = 300;
+export const SCAN_BASE = 600;
+
+export function orderPrice(o: Pick<Order, 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple'> & { kind?: JobKind }): number {
+  const kind = o.kind ?? 'print';
+  if (kind === 'scan') return SCAN_BASE + (o.color === 'color' ? 300 : 0) + (o.duplex === 'duplex' ? 300 : 0);
+  const base = kind === 'copy' ? COPY_BASE : getForm(o.formId).basePrice;
   const per = UNIT_PRICE[o.color] * PAPER_MULT[o.paper];
   return round10(base + per * pagesOf(o) + (o.staple ? STAPLE_FEE : 0));
 }
 
 export function dayTarget(day: number): number {
-  return 22000 + (day - 1) * 6000;
+  return 30000 + (day - 1) * 7000;
 }
 
 // ── 스테이플 게이지 ─────────────────────────────────────────────
@@ -49,9 +69,9 @@ export function judgeStaple(pos: number): StapleJudge {
 }
 
 // ── 토너 ───────────────────────────────────────────────────────
-export function tonerUsage(job: Pick<PrintSettings, 'copies' | 'duplex' | 'color' | 'paper'>): Toner {
+export function tonerUsage(job: Pick<PrintSettings, 'copies' | 'duplex' | 'color' | 'paper'> & { mode?: JobKind }, bigToner = false): Toner {
   const pages = pagesOf(job);
-  const mult = job.paper === 'A3' ? 2 : job.paper === 'special' ? 1.2 : 1;
+  const mult = (job.paper === 'A3' ? 2 : job.paper === 'special' ? 1.2 : 1) * (bigToner ? 0.5 : 1);
   if (job.color === 'mono') return { c: 0, m: 0, y: 0, k: 0.7 * pages * mult };
   const cmy = 0.9 * pages * mult;
   return { c: cmy, m: cmy, y: cmy, k: 0.3 * pages * mult };
@@ -64,12 +84,14 @@ export function lackingToner(toner: Toner, usage: Toner): (keyof Toner)[] {
 // ── 정산 ───────────────────────────────────────────────────────
 export function findErrors(order: Order, job: PrintSettings): ErrorTag[] {
   const tags: ErrorTag[] = [];
-  if (job.formId !== order.formId) tags.push('양식 불일치');
+  const kind = order.kind ?? 'print';
+  if ((job.mode ?? 'print') !== kind) tags.push('작업 불일치');
+  if (kind === 'print' && job.formId !== order.formId) tags.push('양식 불일치');
   if (order.duplex === 'duplex' && job.duplex === 'simplex') tags.push('양면 누락');
   if (order.duplex === 'simplex' && job.duplex === 'duplex') tags.push('불필요 양면');
   if (order.color !== job.color) tags.push('컬러 불일치');
-  if (order.paper !== job.paper) tags.push('용지 불일치');
-  if (order.copies !== job.copies) tags.push('부수 오차');
+  if (kind !== 'scan' && order.paper !== job.paper) tags.push('용지 불일치');
+  if (kind !== 'scan' && order.copies !== job.copies) tags.push('부수 오차');
   return tags;
 }
 
@@ -84,7 +106,7 @@ export function evaluateOrder(
 
   const price = orderPrice(order);
   let revenue: number;
-  if (tags.includes('양식 불일치')) revenue = 0;
+  if (tags.includes('양식 불일치') || tags.includes('작업 불일치')) revenue = 0;
   else if (tags.length > 0) revenue = round10(price * 0.5);
   else revenue = price;
 
@@ -138,15 +160,20 @@ export interface MatchRow {
   ok: boolean;
 }
 
+const KIND_LABEL = { print: '인쇄', copy: '복사', scan: '스캔' } as const;
+
 export function buildMatchRows(order: Order, job: PrintSettings): MatchRow[] {
   const got = job.formId ? getForm(job.formId).name : '미선택';
+  const kind = order.kind ?? 'print';
+  const mode = job.mode ?? 'print';
   return [
-    { key: 'form', label: '양식', want: getForm(order.formId).name, got, ok: job.formId === order.formId },
+    { key: 'kind', label: '작업', want: KIND_LABEL[kind], got: KIND_LABEL[mode], ok: kind === mode },
+    ...(kind === 'print' ? [{ key: 'form', label: '양식', want: getForm(order.formId).name, got, ok: job.formId === order.formId }] : []),
     { key: 'color', label: '색상', want: COLOR_LABEL[order.color], got: COLOR_LABEL[job.color], ok: job.color === order.color },
     { key: 'duplex', label: '면', want: DUPLEX_LABEL[order.duplex], got: DUPLEX_LABEL[job.duplex], ok: job.duplex === order.duplex },
     { key: 'paper', label: '용지', want: PAPER_LABEL[order.paper], got: PAPER_LABEL[job.paper], ok: job.paper === order.paper },
     { key: 'copies', label: '부수', want: `${order.copies}부`, got: `${job.copies}부`, ok: job.copies === order.copies },
-  ];
+  ].filter((r) => kind !== 'scan' || (r.key !== 'paper' && r.key !== 'copies'));
 }
 
 export const SETTING_LABELS = { color: { mono: '흑백', color: '컬러' }, duplex: { simplex: '단면', duplex: '양면' }, paper: { A4: 'A4', A3: 'A3', special: '특수' } } as const;

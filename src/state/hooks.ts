@@ -55,6 +55,7 @@ export function useKeyboard() {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       const { dispatch, game, ui, setUi } = useGameStore.getState();
+      if (ui.shopOpen || ui.introOpen) return;
       const k = e.key;
 
       if (k === '?' || (k === '/' && e.shiftKey) || k === 'F1') {
@@ -79,13 +80,23 @@ export function useKeyboard() {
 
       if (k === ' ') {
         e.preventDefault();
-        if (!e.repeat && !game.pins) dispatch({type:'RELOAD_PINS'});
-        else if (!e.repeat && game.staple) dispatch({ type: 'STAPLE_HIT' });
+        if (e.repeat) return;
+        // 제본할 게 있으면 찍고, 없으면 완성품을 건네줌
+        if (game.tray.length && !game.pins) dispatch({ type: 'RELOAD_PINS' });
+        else if (game.tray.length && game.staple) dispatch({ type: 'STAPLE_HIT' });
+        else if (game.ready.length) dispatch({ type: 'HANDOFF' });
         return;
       }
       if (k === 'Enter') {
         e.preventDefault();
         if (!e.repeat) dispatch({ type: 'PRINT' });
+        return;
+      }
+      if (k === 'g' || k === 'G' || k === 'ㅎ') {
+        // 원본 받기 → 스캐너에 올리기 → 완성품 건네기 순으로 지금 할 수 있는 일
+        if (game.held !== null) dispatch({ type: 'PLACE' });
+        else if (game.active?.original === 'customer') dispatch({ type: 'RECEIVE' });
+        else if (game.ready.length) dispatch({ type: 'HANDOFF' });
         return;
       }
       const n = Number.parseInt(k, 10);
@@ -98,8 +109,10 @@ export function useKeyboard() {
         case 'w': case 'W': case 'ㅈ': dispatch({ type: 'TOGGLE_DUPLEX' }); break;
         case 'e': case 'E': case 'ㄷ': dispatch({ type: 'CYCLE_PAPER' }); break;
         case 'r': case 'R': case 'ㄱ': dispatch({ type: 'RESET_SETTINGS' }); break;
-        case '+': case '=': case 'ArrowRight': case 'ArrowUp': e.preventDefault(); dispatch({ type: 'ADJUST_COPIES', delta: 1 }); break;
-        case '-': case '_': case 'ArrowLeft': case 'ArrowDown': e.preventDefault(); dispatch({ type: 'ADJUST_COPIES', delta: -1 }); break;
+        case 't': case 'T': case 'ㅅ': dispatch({ type: 'CYCLE_MODE' }); break;
+        case 'f': case 'F': case 'ㄹ': dispatch({ type: 'REFILL_PAPER', paper: game.settings.paper }); break;
+        case '+': case '=': case 'ArrowRight': case 'ArrowUp': e.preventDefault(); dispatch({ type: 'ADJUST_COPIES', delta: e.shiftKey ? 5 : 1 }); break;
+        case '-': case '_': case 'ArrowLeft': case 'ArrowDown': e.preventDefault(); dispatch({ type: 'ADJUST_COPIES', delta: e.shiftKey ? -5 : -1 }); break;
       }
     };
     window.addEventListener('keydown', onKey);

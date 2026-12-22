@@ -3,16 +3,19 @@ export type FormId =
   | 'draft_memo'
   | 'expense'
   | 'expense_old'
-  | 'employment'
-  | 'employment_en'
+  | 'proposal'
+  | 'proposal_draft'
   | 'official'
   | 'label';
 
 export type ColorMode = 'mono' | 'color';
 export type DuplexMode = 'simplex' | 'duplex';
 export type Paper = 'A4' | 'A3' | 'special';
+/** 작업 종류: 서식 인쇄 / 원본 복사 / 원본 스캔 */
+export type JobKind = 'print' | 'copy' | 'scan';
 
 export interface PrintSettings {
+  mode: JobKind;
   formId: FormId | null;
   color: ColorMode;
   duplex: DuplexMode;
@@ -24,16 +27,18 @@ export interface CustomerDef {
   id: string;
   name: string;
   role: string;
-  palette: { skin: string; hair: string; shirt: string; accent: string };
-  /** 말버릇: 주문 문장 앞에 붙는 한마디 */
-  opener: string[];
 }
+
+/** 복사·스캔 원본의 위치: 손님 손 → 내 손 → 스캐너 유리 → 작업 끝 */
+export type OriginalAt = 'customer' | 'hand' | 'glass' | 'out';
 
 export interface Order {
   urgent?: boolean;
   revised?: boolean;
   id: number;
+  kind: JobKind;
   customer: CustomerDef;
+  /** 인쇄면 서식, 복사·스캔이면 원본 문서의 종류 */
   formId: FormId;
   color: ColorMode;
   duplex: DuplexMode;
@@ -42,8 +47,14 @@ export interface Order {
   staple: boolean;
   patience: number;
   patienceMax: number;
+  /** 요청 전에 건네는 한마디 */
+  chat: string;
+  /** 한마디를 보여 주는 남은 시간(초). 0 이 되면 요청이 뜸 */
+  greet: number;
+  /** 요청 문장 */
   speech: string;
   tags: string[];
+  original?: OriginalAt;
 }
 
 export type StapleJudge = 'PERFECT' | 'GOOD' | 'MISS';
@@ -54,6 +65,7 @@ export interface StapleOutcome {
 }
 
 export type ErrorTag =
+  | '작업 불일치'
   | '양식 불일치'
   | '양면 누락'
   | '불필요 양면'
@@ -84,3 +96,17 @@ export interface Toner {
 }
 
 export type TonerChannel = keyof Toner;
+
+export type PaperStock = Record<Paper, number>;
+
+export type UpgradeId = 'pro' | 'finisher' | 'bigTray' | 'bigToner';
+export type Upgrades = Record<UpgradeId, boolean>;
+
+/** 날을 넘어 이어지는 제본실 살림: 지갑, 장비, 소모품 */
+export interface Career {
+  wallet: number;
+  upgrades: Upgrades;
+  toner: Toner;
+  tonerStock: Toner;
+  paper: PaperStock;
+}

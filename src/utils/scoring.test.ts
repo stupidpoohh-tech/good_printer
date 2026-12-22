@@ -5,6 +5,9 @@ import type { Order, PrintSettings } from '../types';
 
 const order = (patch: Partial<Order> = {}): Order => ({
   id: 1,
+  kind: 'print',
+  chat: '',
+  greet: 0,
   customer: CUSTOMERS[0],
   formId: 'expense',
   color: 'mono',
@@ -19,7 +22,7 @@ const order = (patch: Partial<Order> = {}): Order => ({
   ...patch,
 });
 
-const job = (patch: Partial<PrintSettings> = {}): PrintSettings => ({ formId: 'expense', color: 'mono', duplex: 'duplex', paper: 'A4', copies: 2, ...patch });
+const job = (patch: Partial<PrintSettings> = {}): PrintSettings => ({ mode: 'print', formId: 'expense', color: 'mono', duplex: 'duplex', paper: 'A4', copies: 2, ...patch });
 
 describe('가격/페이지', () => {
   it('양면은 페이지 2배', () => {
@@ -77,6 +80,29 @@ describe('정산', () => {
     const fail = evaluateOrder(order(), job(), { result: 'FAIL', misses: 3 }, 1);
     expect(fail.tags).toEqual(['타점 이탈']);
     expect(fail.cost).toBe(200 + 4 * 30 + 600);
+  });
+});
+
+describe('복사 · 스캔', () => {
+  it('작업 종류가 다르면 매출 0', () => {
+    const r = evaluateOrder(order({ kind: 'copy' }), job({ formId: null }), { result: 'GOOD', misses: 0 }, 1);
+    expect(r.tags).toContain('작업 불일치');
+    expect(r.revenue).toBe(0);
+  });
+  it('복사는 서식을 보지 않음', () => {
+    const r = evaluateOrder(order({ kind: 'copy' }), job({ mode: 'copy', formId: null }), { result: 'GOOD', misses: 0 }, 1);
+    expect(r.tags).toEqual([]);
+  });
+  it('스캔은 용지·부수를 보지 않고 종이·토너를 쓰지 않음', () => {
+    const o = order({ kind: 'scan', staple: false, copies: 1, paper: 'A4' });
+    const r = evaluateOrder(o, job({ mode: 'scan', formId: null, copies: 1, paper: 'A3' }), null, 1);
+    expect(r.tags).toEqual([]);
+    expect(tonerUsage({ mode: 'scan', copies: 1, duplex: 'duplex', color: 'color', paper: 'A4' })).toEqual({ c: 0, m: 0, y: 0, k: 0 });
+  });
+  it('대용량 토너는 사용량 절반', () => {
+    const a = tonerUsage({ copies: 4, duplex: 'simplex', color: 'mono', paper: 'A4' });
+    const b = tonerUsage({ copies: 4, duplex: 'simplex', color: 'mono', paper: 'A4' }, true);
+    expect(b.k).toBeCloseTo(a.k / 2);
   });
 });
 

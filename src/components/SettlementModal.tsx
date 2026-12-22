@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
 import { useLayoutMode } from '../state/layout';
 import { formatWon } from '../utils/scoring';
+import { loadCareer } from '../utils/career';
 import { createShareCode, fetchLeaderboard, getNickname, saveDayResult, setNickname, type ScoreEntry } from '../utils/api';
 
 const savedResults = new WeakSet<object>();
@@ -9,6 +10,7 @@ const savedResults = new WeakSet<object>();
 /** 하루 마감 결과 */
 export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; onRetry: () => void; onTitle: () => void }) {
   const r = useGame((g) => g.dayResult);
+  const setUi = useGameStore((s) => s.setUi);
   const [board, setBoard] = useState<{ entries: ScoreEntry[]; source: string } | null>(null);
   const [code, setCode] = useState<string>('');
   const [nick, setNick] = useState(getNickname());
@@ -51,9 +53,9 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-night/55">
       <div className={`anim-pop panel flex gap-5 p-6 ${mobile ? 'w-[660px] flex-col' : 'w-[760px]'}`}>
         <div className="flex-1">
-          <div className="text-[13px] font-bold text-ink-soft">{r.dateKey} 영업 마감</div>
+          <div className="text-[13px] font-bold text-ink-soft">{r.dateKey} 제본실 업무 마감</div>
           <div className="mt-1 flex items-center gap-3">
-            <h2 className="text-[30px] font-black">Day {r.day}</h2>
+            <h2 className="text-[30px] font-black">Day {r.day} 퇴근</h2>
             <span className="rounded-full border-[3px] border-ink px-3 text-[18px] font-black" style={{ background: r.passed ? 'var(--color-mint)' : '#FFB3B3' }}>
               {r.passed ? '목표 달성' : '목표 미달'}
             </span>
@@ -72,6 +74,13 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
             <div className="flex justify-between text-[14px] text-ink-soft">
               <span>목표</span>
               <span className="tabular-nums">{formatWon(r.target)}</span>
+            </div>
+            <div className="mt-2 flex items-center justify-between rounded-[10px] border-2 border-ink px-3 py-1">
+              <span className="text-[14px] font-bold">지갑</span>
+              <span className="text-[18px] font-black tabular-nums">{formatWon(r.wallet)}</span>
+              <button className="btn h-8 px-3 text-[13px]" onClick={() => setUi({ shopOpen: true })}>
+                장비 구매
+              </button>
             </div>
           </div>
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
@@ -154,8 +163,8 @@ export function useDayEndActions() {
   const result = useGame((g) => g.dayResult);
   const dateKey = useGame((g) => g.dateKey);
   return {
-    next: () => result && dispatch({ type: 'START_DAY', day: result.day + 1, dateKey }),
-    retry: () => result && dispatch({ type: 'START_DAY', day: result.day, dateKey }),
+    next: () => result && dispatch({ type: 'START_DAY', day: result.day + 1, dateKey, career: loadCareer() }),
+    retry: () => result && dispatch({ type: 'START_DAY', day: result.day, dateKey, career: loadCareer() }),
     title: () => dispatch({ type: 'QUIT_TO_TITLE' }),
   };
 }
