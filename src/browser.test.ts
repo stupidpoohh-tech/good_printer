@@ -38,11 +38,15 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await send('Page.navigate',{url:'https://good-printer.pages.dev/'});
     for(let i=0;i<30 && !(await read("!!document.querySelector('.intro-skip,.open-shop')"));i++)await wait(250);
     console.log('UIQA',await read("document.title+' '+document.body.innerText.slice(0,120)"));
-    if(!(await read("!!document.querySelector('.intro-skip')")))return;
+    console.log('UIQA styles',await read("JSON.stringify(Array.from(document.styleSheets,s=>[s.href,s.cssRules.length]))"),await read("JSON.stringify(performance.getEntriesByType('resource').filter(e=>e.name.includes('.css')).map(e=>[e.name,e.responseStatus,e.decodedBodySize]))"));
+    if(!(await read("!!document.querySelector('.intro-skip')"))) throw Error("Intro did not load");
+    await wait(1400);
+    await capture('Intro');
     const click=async(sel:string)=>{await read("document.querySelector("+JSON.stringify(sel)+")?.click()");await wait(300)};
     await click('.intro-skip');
     await capture('Home');
     await click('.intro-help button:last-child');
+    await capture("Prefs");
     expect(await read("!!document.querySelector('.prefs')")).toBe(true);
     await click('.danger');
     await click('.prefs footer button:first-child');
@@ -56,6 +60,7 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await capture('Phone');
     await click('.notebook-btn');
     await capture('Book');
+    expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('grid');
     console.log('UIQA completed');
   } finally { chrome.kill(); }
 },35000);
