@@ -129,3 +129,8 @@
 }
 @keyframes hang{from{translate:0 -14px;opacity:0}}
 @keyframes land{from{translate:0 -7px}}
+
+@keyframes toast-life{0%{opacity:0;translate:0 -12px}8%,88%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -6px}}
+.stage .rack-bin:nth-child(odd){border:0}
+.stage .rack-bin .supply{min-width:0;min-height:0}
+.stage .desk-place .doc-item:not(.lifted) .doc-stack{animation:none}
