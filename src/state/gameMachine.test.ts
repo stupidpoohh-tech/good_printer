@@ -265,7 +265,7 @@ describe('소모품', () => {
     expect(s.spool).toBeNull();
     expect(s.notice?.text).toContain('급지대');
   });
-  it('용지 묶음이 없으면 못 채우고, 주문하면 복합기 앞에 도착', () => {
+  it('용지 묶음이 없으면 못 채우고, 주문하면 인턴 옆 선반에 도착', () => {
     let s = run({ ...started(), paper: { A4: 10, A3: 30, special: 20 }, paperStock: { A4: 0, A3: 0, special: 0 } }, { type: 'REFILL_PAPER', paper: 'A4' });
     expect(s.paper.A4).toBe(10);
     expect(s.notice?.text).toContain('주문');
@@ -375,5 +375,17 @@ describe('접수와 수령',()=>{
     expect(s.ready.map(r=>r.order.bay)).toEqual([0,2]);
     expect(s.settlement?.orderId).toBe(2);
     expect(run(configureFor(withActive({},s)),{type:'PRINT'}).printing?.bay).toBe(1);
+  });
+});
+
+describe('작업 효과음',()=>{
+  it('서식 선택과 실제 급지 횟수에 맞춰 소리 재생',()=>{
+    const s=configureFor(withActive({kind:'print',formId:'draft',copies:3,duplex:'simplex'}));
+    expect(s.fx.some(f=>f.kind==='leaf')).toBe(true);
+    expect(finishPrint(run(s,{type:'PRINT'})).fx.filter(f=>f.kind==='roller')).toHaveLength(3);
+  });
+  it('스캔은 급지음 없이 진행',()=>{
+    const s=configureFor(withActive({kind:'scan',copies:1,staple:false}));
+    expect(finishPrint(run(s,{type:'PRINT'})).fx.some(f=>f.kind==='roller')).toBe(false);
   });
 });

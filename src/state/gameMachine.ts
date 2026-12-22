@@ -613,6 +613,7 @@ function tick(state: GameState, rawDt: number): GameState {
     }
   }
   if (s.spool && s.printing && s.job && !s.fault) {
+    const printing = s.printing;
     const sp = s.spool;
     const job = s.job;
     const elapsed = Math.min(sp.duration, sp.elapsed + dt);
@@ -632,7 +633,7 @@ function tick(state: GameState, rawDt: number): GameState {
       if (fed < need) {
         s = pushFx(notice({ ...s, fault: 'paper', spool: { ...sp, fed } }, `${paperName(job.paper)} 용지가 떨어졌어요! 용지 묶음을 급지대로 끌어 주세요`), 'deny');
       } else if (elapsed >= sp.duration) {
-        const order: Order = { ...s.printing, original: s.printing.original ? 'out' : undefined };
+        const order: Order = { ...printing, original: printing.original ? 'out' : undefined };
         const work: Work = { order, job };
         s = pushFx({ ...s, spool: null, printing: null, job: null, glass: s.glass === order.id ? null : s.glass }, 'eject');
         if (order.staple && job.mode !== 'scan') {
