@@ -2,6 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
 import { MAX_COPIES, READY_LIMIT, SUPPLY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, formatClock, paperName } from '../state/gameMachine';
 import { DragLayer, useDraggable } from './drag';
+import { create } from 'zustand';
+
+/** 소모품 주문 창 (CMYK 칸·바닥의 주문 버튼 어디서 열어도 같은 창) */
+const useSupplyMenu = create<{ open: boolean }>(() => ({ open: false }));
+const setSupplyMenu = (open: boolean) => useSupplyMenu.setState({ open });
 import { FORMS, MAIN_FORMS, getForm } from '../data/forms';
 import { GOOD_HALF, PAPER_DELIVERY, PAPER_PRICE, PERFECT_HALF, TONER_DELIVERY, TONER_PRICE, gaugePosition, lackingToner, paperCapacity, tonerUsage } from '../utils/scoring';
 import { formatWon } from '../utils/scoring';
@@ -486,14 +491,15 @@ function useRepeat(fn: () => void) {
 
 const MODE_LABEL: Record<JobKind, string> = { print: '인쇄', copy: '복사', scan: '스캔' };
 
-function Cartridges({ onOpen, open }: { onOpen: () => void; open: boolean }) {
+function Cartridges() {
+  const open = useSupplyMenu((m) => m.open);
   const toner = useGame((g) => g.toner);
   const deliveries = useGame((g) => g.deliveries);
   const s = useGame((g) => g.settings);
   const big = useGame((g) => g.upgrades.bigToner);
   const low = lackingToner(toner, tonerUsage(s, big));
   return (
-    <button className="cartridges" aria-label="소모품 주문" aria-expanded={open} onClick={onOpen}>
+    <button className="cartridges" aria-label="소모품 주문" aria-expanded={open} onClick={() => setSupplyMenu(!open)}>
       {CHANNELS.map((ch) => {
         const pending = deliveries.some((d) => d.kind === 'toner' && d.ch === ch);
         return (
@@ -586,7 +592,6 @@ function Controls() {
   const active = useGame((g) => g.active);
   const glass = useGame((g) => g.glass);
   const dispatch = useGameStore((st) => st.dispatch);
-  const [open, setOpen] = useState(false);
   const scan = s.mode === 'scan';
   const ready = s.mode === 'print' ? !!s.formId : !!active && glass === active.id;
   const canPrint = !!active && ready && !busy && !full;
@@ -645,7 +650,7 @@ function Controls() {
         </div>
       </div>
       <div className="run-row">
-        <Cartridges open={open} onOpen={() => setOpen(!open)} />
+        <Cartridges />
         <button className="readout" aria-label="설정 초기화" title="설정 초기화 (R)" onClick={() => dispatch({ type: 'RESET_SETTINGS' })}>
           {readout} ↺
         </button>
@@ -656,7 +661,6 @@ function Controls() {
           {busy ? '작업 중' : full ? '정리 먼저' : MODE_LABEL[s.mode] + ' 시작'}
         </button>
       </div>
-      {open && <SupplyMenu close={() => setOpen(false)} />}
     </section>
   );
 }
@@ -891,11 +895,12 @@ function SupplyFloor({ onOrder }: { onOrder: () => void }) {
 }
 
 function FloorWithMenu() {
-  const [open, setOpen] = useState(false);
+  const open = useSupplyMenu((m) => m.open);
+  useEffect(() => () => setSupplyMenu(false), []);
   return (
     <div className="floor-wrap">
-      <SupplyFloor onOrder={() => setOpen(true)} />
-      {open && <SupplyMenu close={() => setOpen(false)} />}
+      <SupplyFloor onOrder={() => setSupplyMenu(true)} />
+      {open && <SupplyMenu close={() => setSupplyMenu(false)} />}
     </div>
   );
 }

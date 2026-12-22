@@ -8,8 +8,9 @@ function playDay(day: number, thinkTime: number) {
   for (let i = 0; i < 5000 && s.phase !== 'DAY_END'; i++) {
     if (s.fault === 'jam') s = gameReducer(s, { type: 'FIX', fault: 'jam' });
     if (s.fault === 'paper' && s.job) {
-      if (!s.paperStock[s.job.paper]) s = gameReducer(s, { type: 'ORDER_PAPER', paper: s.job.paper });
-      s = gameReducer(s, { type: 'REFILL_PAPER', paper: s.job.paper });
+      const paper = s.job.paper;
+      if (!s.paperStock[paper]) s = gameReducer(s, { type: 'ORDER_PAPER', paper });
+      s = gameReducer(s, { type: 'REFILL_PAPER', paper });
     }
     if (!s.pins) s = gameReducer(s, { type: 'RELOAD_PINS' });
     if (s.ready.length) s = gameReducer(s, { type: 'HANDOFF' });
