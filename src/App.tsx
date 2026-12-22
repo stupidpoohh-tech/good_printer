@@ -156,10 +156,11 @@ export function App() {
 
   return (
     <LayoutContext.Provider value={stage.mode}>
-      <div className="flex h-full w-full items-center justify-center overflow-hidden">
+      <div className="flex h-full w-full items-center justify-center overflow-clip">
+        <div className="relative shrink-0 overflow-clip" style={{width: stage.width * stage.scale, height: stage.height * stage.scale}}>
         <div
-          className={`stage relative overflow-hidden bg-paper ${mobile ? 'portrait' : 'wide'} ${stage.height < 1460 ? 'short' : ''}`}
-          style={{ width: stage.width, height: stage.height, transform: `scale(${stage.scale})`, transformOrigin: 'center', flex: 'none' }}
+          className={`stage absolute left-0 top-0 overflow-clip bg-paper ${mobile ? 'portrait' : 'wide'} ${stage.height < 1460 ? 'short' : ''}`}
+          style={{ width: stage.width, height: stage.height, transform: `scale(${stage.scale})`, transformOrigin: 'top left', flex: 'none' }}
         >
           <div className="absolute inset-0">
             <Sprite src={ASSETS.background} width={stage.width} height={stage.height} draw={drawPaperBackground} drawKey={`${stage.width}x${stage.height}`} fit="cover" alt="" />
@@ -183,6 +184,7 @@ export function App() {
           {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
           <PauseOverlay />
           <HelpModal />
+        </div>
         </div>
       </div>
     </LayoutContext.Provider>

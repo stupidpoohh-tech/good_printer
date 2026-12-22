@@ -237,7 +237,7 @@ img {
 .switch-bank {display:grid;grid-template-columns:1fr 1fr 1.4fr 150px;gap:16px}
 .switch-bank>div>div:first-child {font-size:14px;line-height:18px}
 .switch-bank>div>div:last-child {border-width:1.5px;box-shadow:0 2px #171717}
-.switch-bank>div:last-child>div:last-child {box-shadow:none;justify-content:space-between}
+.switch-bank>div:last-child>div:last-child {border:0;box-shadow:none;justify-content:space-between}
 .switch-bank button {flex:1;height:40px;font-size:17px;border-left-width:1px}
 .switch-bank button:first-child:not(.btn) {border-left:0}
 .switch-bank .btn {border:2px solid;box-shadow:0 2px #171717;font-size:24px}
@@ -269,7 +269,7 @@ img {
 .portrait header button {width:68px;height:62px;font-size:28px}
 .portrait header>div:last-child span {font-size:22px}
 .portrait header>div:last-child span:nth-child(3) {font-size:25px}
-.portrait .printer {width:auto;height:auto;flex:1;min-height:0;margin:10px 9px 16px;grid-template-rows:76px minmax(0,1fr) 308px 136px}
+.portrait .printer {width:auto;height:auto;flex:1;min-height:0;margin:10px 9px 16px;grid-template-rows:76px minmax(0,1fr) 318px 136px}
 .portrait .machine-rail {font-size:25px;gap:18px}
 .portrait .machine-rail strong {font-size:28px}
 .portrait .supply-toggle {height:62px;font-size:23px;gap:6px;padding:0 18px}
@@ -290,7 +290,7 @@ img {
 .portrait .switch-bank>div:last-child>div:last-child div {font-size:34px;width:70px}
 .portrait .switch-bank .btn {font-size:38px}
 .portrait .console-deck {position:relative}
-.portrait .command-bank>button:first-of-type {position:absolute;right:14px;top:132px;width:186px;height:74px;font-size:25px}
+.portrait .command-bank>button:first-of-type {position:absolute;right:14px;top:126px;width:186px;height:74px;font-size:25px}
 .portrait .command-bank>button:last-child {height:82px;width:285px;font-size:32px}
 .portrait .lcd {height:82px;font-size:26px;letter-spacing:-.04em}
 .portrait .outlet {padding:0 14px;gap:10px}
@@ -327,8 +327,22 @@ img {
 .portrait.short .doc-thumb {width:42px;height:58px}
 .portrait.short .doc-thumb>* {transform:scale(.57)}
 .portrait.short .paper-rack button {gap:0}
-.portrait.short .printer {grid-template-rows:68px minmax(0,1fr) 308px 126px}
+.portrait.short .printer {grid-template-rows:68px minmax(0,1fr) 312px 126px}
 .portrait.short .counter-scene {height:392px!important}
 .portrait.short .counter-info {top:360px!important}
 .portrait.short .match-layer li {height:34px}
 .portrait.short .match-layer span {font-size:17px;line-height:19px}
+
+.portrait .outlet [role=meter]+div span:first-child {left:26%!important}
+.portrait .outlet [role=meter]+div span:last-child {left:74%!important}
+.portrait .outlet [role=meter]+div {font-size:17px}
+.portrait .outlet [role=meter]+div span:nth-child(2) {color:#006740}
+.portrait .switch-bank>div:last-child {padding-left:4px}
+.portrait .switch-bank>div:last-child>div:last-child {width:280px}
+.portrait .speech {word-break:keep-all}
+.portrait .speech+.mt-2 {flex-wrap:nowrap}
+.portrait .speech+.mt-2 .chip {letter-spacing:-.04em}
+.portrait.short .paper-rack {padding:8px}
+.portrait.short .doc-thumb {height:53px;width:38px}
+.portrait.short .doc-thumb>* {transform:scale(.51)}
+.portrait.short .command-bank>button:first-of-type {top:125px}
