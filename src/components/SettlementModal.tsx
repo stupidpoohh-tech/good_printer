@@ -42,7 +42,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`굿프린터, 그레잇프린터 Day ${r.day} · ${formatWon(r.net)} · ${code}`);
+      await navigator.clipboard.writeText(`스!프린트, 달려라! 제본실 인턴! Day ${r.day} · ${formatWon(r.net)} · ${code}`);
       setCopied(true);
     } catch {
       setCopied(false);

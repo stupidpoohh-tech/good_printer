@@ -33,6 +33,7 @@ export interface CustomerDef {
 export type OriginalAt = 'customer' | 'hand' | 'glass' | 'out';
 
 export interface Order {
+  bay?: number;
   urgent?: boolean;
   revised?: boolean;
   id: number;

@@ -9,7 +9,7 @@ const won = (n: number) => n.toLocaleString('ko-KR') + '원';
 const INTRO: { who?: string; text: string }[] = [
   { text: '08:59 · 본사 3층 제본실 앞' },
   { who: '나', text: '(삑—) 사원증 태그 완료.' },
-  { who: '나', text: '오늘… 제본실 직원으로 첫 출근이다..' },
+  { who: '나', text: '오늘… 제본실 인턴으로 첫 출근이다.' },
   { who: '나', text: '기안서, 제안서, 라벨지… 회사의 종이는 전부 여기를 거쳐 간다.' },
   { who: '나', text: '토너랑 용지는 떨어지기 전에 챙기고, 다 찍은 문서는 손님 손에 꼭 건네주기.' },
   { who: '나', text: '좋아. 화이팅이다!' },
@@ -60,7 +60,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
         </div>
         <div className={'intro-clerk' + (line >= 1 ? ' in' : '')}>
           <Pet index={CLERK} />
-          <span className="badge">신입 · 제본실</span>
+          <span className="badge">인턴 · 제본실</span>
         </div>
         <div className="intro-clock" aria-hidden="true" />
         <div className="intro-notice" aria-hidden="true">

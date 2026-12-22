@@ -15,7 +15,7 @@ import type {
   TonerChannel,
   Upgrades,
 } from '../types';
-import { buildSpeech, buildTags, generateOrder, MAX_COPIES } from '../data/orders';
+import { CUSTOMERS, buildSpeech, buildTags, generateOrder, MAX_COPIES } from '../data/orders';
 import { getForm } from '../data/forms';
 import { hashString, withRng } from '../utils/rng';
 import { defaultCareer } from '../utils/career';
@@ -48,8 +48,8 @@ export const MAX_QUEUE = 4;
 export const QUEUE_PATIENCE_RATE = 0.4; // 줄 선 손님은 천천히 인내심 감소
 export const READY_PATIENCE_RATE = 0.4; // 완성품을 기다리는 손님
 export const TRAY_LIMIT = 3;
-export const READY_LIMIT = 4;
-export const HANDOFF_SECONDS = 2.6;
+export const READY_LIMIT = 3;
+export const HANDOFF_SECONDS = 1.05;
 /** 자동 피니셔가 대신 찍기까지의 시간 */
 export const FINISHER_DELAY = 1.6;
 export const TONER_STOCK_LIMIT = 3;
@@ -240,7 +240,7 @@ export type GameAction =
   | { type: 'RELOAD_PINS' }
   | { type: 'PRINT' }
   | { type: 'STAPLE_HIT' }
-  | { type: 'HANDOFF'; id?: number }
+  | { type: 'HANDOFF'; id?: number; recipient?: number }
   | { type: 'ORDER_TONER'; channel: TonerChannel }
   | { type: 'REPLACE_TONER'; channel: TonerChannel }
   | { type: 'REFILL_PAPER'; paper: Paper }
@@ -512,6 +512,13 @@ function tick(state: GameState, rawDt: number): GameState {
       // 손님은 무리 지어 오고, 그 뒤엔 한동안 조용함
       s.nextArrivalIn = id > 6 && id % 6 === 2 ? 4 : interval;
       if (s.queue.length < MAX_QUEUE) {
+        const present = new Set([s.active, ...s.queue, s.printing, ...s.tray.map(w=>w.order),
+          ...s.ready.map(w=>w.order), s.handoff?.order].map(o=>o?.customer.id));
+        const start = CUSTOMERS.indexOf(order.customer);
+        for (let off=0;off<CUSTOMERS.length;off++) {
+          const person = CUSTOMERS[(start+off)%CUSTOMERS.length];
+          if (!present.has(person.id)) { order.customer=person; break; }
+        }
         if (id % 9 === 6) {
           order.urgent = true;
           order.patience = order.patienceMax = URGENT_PATIENCE;
@@ -532,7 +539,7 @@ function tick(state: GameState, rawDt: number): GameState {
       return false;
     });
   // 받는 손님이 한마디 하는 동안엔 카운터 손님도 잠깐 멈춤
-  if (s.active && !s.handoff) {
+  if (s.active) {
     let o = { ...s.active };
     if (o.greet > 0) o.greet = Math.max(0, o.greet - dt);
     else o.patience -= dt;
@@ -727,7 +734,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const s = state.settings;
       if (state.spool) return deny(state, '작업 중 · 다음 주문 설정은 미리 해 두세요');
       if (state.tray.length >= TRAY_LIMIT) return deny(state, '배출구가 가득 찼어요! 먼저 제본해 주세요');
-      if (state.ready.length >= READY_LIMIT) return deny(state, '완성품이 쌓였어요! 먼저 손님께 건네주세요');
+      const taken = new Set([...state.ready,...state.tray].map(w=>w.order.bay));
+      const bay = Array.from({length:READY_LIMIT},(_,i)=>i).find(i=>!taken.has(i));
+      if (bay===undefined) return deny(state, '수령 자리가 찼어요. 제본하거나 서류를 건네주세요.');
       const o = state.active;
       if (!o) return deny(state, '대기 중인 주문이 없습니다');
       if (s.mode === 'print') {
@@ -756,7 +765,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           ...state,
           runs,
           active: null,
-          printing: { ...o, greet: 0 },
+          printing: { ...o, greet: 0, bay },
           job,
           settings: { ...DEFAULT_SETTINGS },
           toner,
@@ -789,6 +798,8 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const index = action.id === undefined ? 0 : state.ready.findIndex((r) => r.order.id === action.id);
       if (index < 0) return state;
       const item = state.ready[index];
+      if (action.recipient !== undefined && action.recipient !== item.order.id)
+        return deny(state, '#'+item.order.id+' 손님에게 건네주세요.');
       return settle({ ...state, ready: state.ready.filter((_, i) => i !== index) }, item);
     }
 

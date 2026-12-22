@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
 import { MAX_COPIES, READY_LIMIT, SUPPLY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, formatClock, paperName } from '../state/gameMachine';
-import { DragLayer, useDraggable } from './drag';
+import { DragLayer, useDrag, useDraggable } from './drag';
 import { create } from 'zustand';
 
 /** 소모품 주문 창 (CMYK 칸·바닥의 주문 버튼 어디서 열어도 같은 창) */
 const useSupplyMenu = create<{ open: boolean }>(() => ({ open: false }));
 const setSupplyMenu = (open: boolean) => useSupplyMenu.setState({ open });
+import { CUSTOMERS } from '../data/orders';
 import { FORMS, MAIN_FORMS, getForm } from '../data/forms';
 import { GOOD_HALF, PAPER_DELIVERY, PAPER_PRICE, PERFECT_HALF, TONER_DELIVERY, TONER_PRICE, gaugePosition, lackingToner, paperCapacity, tonerUsage } from '../utils/scoring';
 import { formatWon } from '../utils/scoring';
@@ -42,7 +43,7 @@ function TopLine() {
     <header className="shop-top">
       <strong>
         <Art box="35 24 55 59" />
-        굿프린터, 그레잇프린터
+        스!프린트, 달려라! 제본실 인턴!
       </strong>
       <div className="shift">
         DAY {day}　|　{closed ? '퇴근 시간' : time}
@@ -84,7 +85,8 @@ const animals = [
 export const CLERK = 11;
 
 export function Pet({ order, waiting = true, index }: { order?: Order; waiting?: boolean; index?: number }) {
-  const i = index ?? ((order!.id - 1) % (animals.length - 1));
+  const i = index ?? Math.max(0,CUSTOMERS.findIndex(c=>c.id===order?.customer.id));
+  const [x,y,width,height]=animals[i];
   const id = 'heat' + useId().replace(/:/g, '');
   const remaining = order ? order.patience / order.patienceMax : 1;
   const heat = order && waiting ? Math.min(1, Math.max(0, order.urgent ? 1 - 0.7 * remaining : 1 - remaining / 0.7)) : 0;
@@ -99,7 +101,8 @@ export function Pet({ order, waiting = true, index }: { order?: Order; waiting?:
           </filter>
         </defs>
       )}
-      <image filter={heat > 0 ? 'url(#' + id + ')' : undefined} href={PETS} width="1448" height="1086" />
+      <svg x={x} y={y} width={width} height={height} overflow="hidden">
+      <image x={-x} y={-y} filter={heat > 0 ? 'url(#' + id + ')' : undefined} href={PETS} width="1448" height="1086" /></svg>
     </svg>
   );
 }
@@ -225,35 +228,17 @@ function Tickets() {
 }
 
 /** 카운터 위 완성품: 끌어서 손님에게 건네줌 */
-function ReadyDoc({ id, stapled, scan, index }: { id: number; stapled: boolean; scan: boolean; index: number }) {
-  const { lifted, bind } = useDraggable({ kind: 'doc', id }, <Sheet stapled={stapled} lines={scan ? 2 : 4} />, [48, 60]);
-  return (
-    <span className={'ready-doc' + (lifted ? ' lifted' : '')} style={{ zIndex: 9 - index }} aria-label={`완성품 #${id}, 손님에게 끌어서 건네주기`} {...bind}>
-      <span className="pile">
-        <Sheet stapled={stapled} lines={scan ? 2 : 4} />
-        <Sheet stapled={stapled} lines={scan ? 2 : 4} />
-      </span>
-      <b>#{id}</b>
-    </span>
-  );
+function ReadyDoc({order,stapled,selected,pick}:{order:Order;stapled:boolean;selected:boolean;pick:()=>void}){
+  const id=order.id;
+  const {lifted,bind}=useDraggable({kind:'doc',id},<Sheet stapled={stapled}/>,[56,66]);
+  return <button type="button" className={'ready-doc'+(lifted?' lifted':'')} aria-pressed={selected}
+    aria-label={'완성품 #'+id+' · '+order.customer.name+'에게 건네기'} {...bind}
+    onClick={()=>{if(!useDrag.getState().ghost)pick()}}>
+    <span className="pile"><Sheet/><Sheet stapled={stapled}/></span>
+    <b>#{id} ↓</b>
+  </button>;
 }
 
-function Pickup() {
-  const ready = useGame((g) => g.ready);
-  if (!ready.length) return null;
-  return (
-    <div className="pickup">
-      <div className="docs">
-        {ready.map((r, i) => (
-          <ReadyDoc key={r.order.id} id={r.order.id} stapled={!!r.staple} scan={r.order.kind === 'scan'} index={i} />
-        ))}
-      </div>
-      <small className="drag-tip">손님에게 끌어서 건네기</small>
-    </div>
-  );
-}
-
-/** 손님이 내민 원본: 끌어서 스캐너 유리에 올림 */
 function OriginalOffer({ id }: { id: number }) {
   const { lifted, bind } = useDraggable({ kind: 'original' }, <Sheet lines={5} />, [44, 56]);
   return (
@@ -286,25 +271,20 @@ function Counter() {
   const grade = paid?.tags.length ? 'error' : paid?.perfect ? 'perfect' : 'good';
   const printing = useGame((g) => g.printing);
   const tray = useGame((g) => g.tray);
-  const ready = useGame((g) => g.ready.length);
-  const closed = useGame((g) => g.closed);
-  const notice = useGame((g) => g.notice);
-  const held = useGame((g) => g.held);
-  const greeting = !!order && order.greet > 0;
-  const guest = handoff?.order ?? order;
-  const mood = handoff ? (handoff.result.walkout ? 'walk' : handoff.result.tags.length ? 'bad' : 'happy') : '';
+  const ready = useGame((g) => g.ready);
+  const notice=useGame(g=>g.notice);
+  const held=useGame(g=>g.held);
+  const glass=useGame(g=>g.glass);
+  const greeting=!!order && order.greet>0;
+  const [chosen,choose]=useState<number|null>(null);
+  const lifted=useDrag(d=>d.lifted);
+  const selected=ready.find(r=>lifted ? lifted==='doc'+r.order.id : chosen===r.order.id)?.order.id;
+  const work=[...ready.map(r=>r.order),...tray.map(w=>w.order),...(printing?[printing]:[])];
+  const leaving=handoff && !handoff.result.walkout && !work.some(o=>o.bay===handoff.order.bay) ? handoff.order : null;
+  const people=[...waiting,...(order?[order]:[]),...work,...(leaving?[leaving]:[])];
 
-  let bubble: React.ReactNode;
-  if (handoff) {
-    bubble = (
-      <>
-        <small>
-          #{handoff.order.id} · {handoff.order.customer.name}
-        </small>
-        <b className="line">{handoff.line}</b>
-      </>
-    );
-  } else if (order && greeting) {
+  let bubble: React.ReactNode=null;
+  if (order && greeting) {
     bubble = (
       <>
         <small>
@@ -331,8 +311,6 @@ function Counter() {
         </div>
       </>
     );
-  } else {
-    bubble = ready ? '완성품을 끌어서 건네주세요!' : tray.length ? '출력물을 제본해 주세요!' : printing ? '작업 중이에요…' : closed ? '오늘 업무 끝! 수고했어요.' : '다음 손님을 기다리는 중…';
   }
 
   return (
@@ -356,46 +334,53 @@ function Counter() {
         </div>
         {!title && (
           <>
-            <div className="animal-line">
-              {waiting.map((o) => (
-                <button key={o.id} className={o.patience < 9 ? 'restless' : ''} aria-label={'대기 손님 ' + o.id + '번'} onClick={() => dispatch({ type: 'PICK', id: o.id })}>
-                  <span>
-                    {o.patience < 9 ? '!! ' : ''}#{o.id}
-                  </span>
-                  <Pet order={o} />
-                </button>
-              ))}
+            <div className="desk" aria-hidden="true">
+              <span>접수</span><span>수령</span>
             </div>
-            {guest && (
-              <div key={'pet-' + guest.id + (handoff ? '-h' : '')} className={'guest ' + mood}>
-                <Pet order={guest} waiting={!handoff} />
-                {handoff && !handoff.result.walkout && (
-                  <span className="handed">
-                    <Sheet stapled={!!handoff.result.staple} />
-                  </span>
-                )}
-              </div>
-            )}
-            <div className="customer-drop" data-drop="customer" aria-hidden="true">
-              <span>건네주기</span>
+            <div className="visitors">
+              {people.map(o=>{
+                const id=o.id;
+                const queueIndex=waiting.findIndex(w=>w.id===id);
+                const receipt=o.bay!==undefined;
+                const done=ready.some(r=>r.order.id===id);
+                const exiting=leaving===o;
+                const center=receipt?66.5+13*o.bay!:queueIndex>=0?34-9.5*queueIndex:50;
+                const owner=glass===id && printing?.id!==id;
+                const highlight=selected===id || (owner && lifted==='glass'+id);
+                const role=exiting?'퇴장':receipt?'수령':queueIndex>=0?'대기':'접수';
+                return <button key={id} className={'visitor '+(receipt?'receiver':queueIndex>=0?'queued':'speaking')+
+                  (highlight?' beckon':'')+(exiting?' departing':'')+(o.patience<9?' impatient':'')}
+                  style={{left:center+'%'}} aria-label={role+' 손님 '+id+'번 '+o.customer.name}
+                  data-drop={exiting?undefined:receipt?'pickup-'+id:owner?'owner-'+id:'visitor-'+id}
+                  onClick={()=>{
+                    if(exiting || useDrag.getState().ghost)return;
+                    if(selected!=null){
+                      dispatch({type:'HANDOFF',id:selected,recipient:id});
+                      if(id===selected)choose(null);
+                    }else if(queueIndex>=0)dispatch({type:'PICK',id});
+                    else if(done)choose(id);
+                    else if(o===order && greeting)dispatch({type:'SKIP_GREET'});
+                  }}>
+                  <Pet order={o} waiting={!exiting && (!receipt || done)}/>
+                  {o!==order && !exiting && <b>{o.patience<9?'! ':''}#{id}</b>}
+                  {exiting && <span className="carried"><Sheet stapled={!!handoff?.result.staple}/></span>}
+                </button>;
+              })}
             </div>
-            {!handoff && order?.original === 'customer' && <OriginalOffer key={'orig-' + order.id} id={order.id} />}
-            {held !== null && <HeldOriginal id={held} />}
-            <Pickup />
-            {paid && paid.net > 0 && (
-              <div key={'coin-' + paid.orderId} className="coin-pop" aria-hidden="true">
-                <Coin />
-                <b>+{paid.net.toLocaleString('ko-KR')}</b>
-              </div>
-            )}
-            <div
-              key={'talk-' + (handoff ? 'h' + handoff.order.id : (order?.id ?? 0) + (greeting ? 'g' : 'r'))}
-              className={'shop-bubble anim-pop' + (greeting ? ' greeting' : '') + (handoff ? ' reaction ' + mood : '')}
-              aria-live="polite"
-              onClick={() => greeting && dispatch({ type: 'SKIP_GREET' })}
-            >
+            {work.map(o=>{
+              const item=ready.find(r=>r.order.id===o.id);
+              return <div key={o.id} className="desk-place" style={{left:(66.5+13*o.bay!)+'%'}}>
+                {item?<ReadyDoc order={o} stapled={!!item.staple} selected={selected===o.id}
+                  pick={()=>choose(chosen===o.id?null:o.id)}/>:
+                  <span>{printing?.id===o.id?'작업 중':'제본'}</span>}
+              </div>;
+            })}
+            {order?.original==='customer' && <OriginalOffer key={'orig-'+order.id} id={order.id}/>}
+            {held!==null && <HeldOriginal id={held}/>}
+            {order && <div key={'talk-'+order.id+(greeting?'g':'r')} className={'shop-bubble anim-pop'+(greeting?' greeting':'')}
+              aria-live="polite" onClick={()=>greeting && dispatch({type:'SKIP_GREET'})}>
               {bubble}
-            </div>
+            </div>}
             <div className="counter-feedback">
               {paid && (
                 <div key={paid.orderId} role="status" className={'paid-slip ' + grade}>
@@ -406,6 +391,7 @@ function Counter() {
                     {paid.net > 0 && <Coin />}
                     {paid.net > 0 ? '+' + paid.net.toLocaleString('ko-KR') : formatWon(paid.net)}
                   </strong>
+                  {handoff?.order.id===paid.orderId && <small>{handoff.line}</small>}
                   {paid.tags.length > 0 && <small>{paid.tags.join(' · ')}</small>}
                 </div>
               )}
@@ -588,7 +574,7 @@ function SupplyMenu({ close }: { close: () => void }) {
 function Controls() {
   const s = useGame((g) => g.settings);
   const busy = useGame((g) => !!g.spool);
-  const full = useGame((g) => g.tray.length >= TRAY_LIMIT || g.ready.length >= READY_LIMIT);
+  const full = useGame((g) => g.tray.length >= TRAY_LIMIT || g.tray.length + g.ready.length >= READY_LIMIT);
   const active = useGame((g) => g.active);
   const glass = useGame((g) => g.glass);
   const dispatch = useGameStore((st) => st.dispatch);
@@ -647,6 +633,8 @@ function Controls() {
           <button aria-label="부수 증가" disabled={scan || s.copies >= MAX_COPIES} {...plus}>
             +
           </button>
+          <button className="five" aria-label="부수 5 증가" disabled={scan || s.copies >= MAX_COPIES}
+            onClick={()=>dispatch({type:'ADJUST_COPIES',delta:5})}>+5</button>
         </div>
       </div>
       <div className="run-row">
@@ -658,7 +646,7 @@ function Controls() {
           <svg aria-hidden="true" viewBox="0 0 28 26" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
             <path d="M6 9V2H22V9M6 20H2V9H26V20H22M6 15H22V24H6ZM9 19H19" />
           </svg>
-          {busy ? '작업 중' : full ? '정리 먼저' : MODE_LABEL[s.mode] + ' 시작'}
+          {busy ? '작업 중' : full ? '제본·전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
         </button>
       </div>
     </section>
@@ -696,11 +684,11 @@ function PrinterStatus() {
 function ScannerGlass() {
   const held = useGame((g) => g.held);
   const glass = useGame((g) => g.glass);
-  const offer = useGame((g) => (g.active?.original === 'customer' && !g.handoff ? g.active.id : null));
+  const offer = useGame((g) => (g.active?.original === 'customer' ? g.active.id : null));
   const printing = useGame((g) => g.printing);
   const job = useGame((g) => g.job);
   const working = glass !== null && printing?.id === glass;
-  const { lifted, bind } = useDraggable(glass !== null && !working ? { kind: 'glass' } : null, <Sheet lines={5} />, [44, 56]);
+  const { lifted, bind } = useDraggable(glass !== null && !working ? { kind: 'glass', id: glass } : null, <Sheet lines={5} />, [44, 56]);
   if (glass === null) {
     if (held === null && offer === null) return null;
     return (

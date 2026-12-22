@@ -9,6 +9,11 @@ export const CUSTOMERS: CustomerDef[] = [
   { id: 'finance', name: '최회계', role: '재무팀' },
   { id: 'intern', name: '정인턴', role: '인턴' },
   { id: 'visitor', name: '한과장', role: '기획팀' },
+  { id: 'sales', name: '남대리', role: '해외영업팀' },
+  { id: 'books', name: '문차장', role: '자료실' },
+  { id: 'care', name: '이주임', role: '고객지원팀' },
+  { id: 'design', name: '최과장', role: '디자인팀' },
+  { id: 'facility', name: '장기사', role: '시설관리팀' },
 ];
 
 export const MAX_COPIES = 30;
@@ -104,6 +109,7 @@ export function patienceFor(day: number): number {
 
 /** 일자·난수 기반 주문 생성 (같은 시드 → 같은 주문 순서 → 일일 랭킹 공정성) */
 export function generateOrder(rng: () => number, day: number, id: number): Order {
+  // One identity per animal. Keep the original RNG draw for reproducible orders.
   const customer = pick(rng, CUSTOMERS);
   const kind = pickKind(rng, day);
   let formId = weightedForm(rng);
@@ -129,7 +135,7 @@ export function generateOrder(rng: () => number, day: number, id: number): Order
     patience: patienceMax,
     patienceMax,
     chat: buildChat(rng, kind, formId),
-    greet: GREET_SECONDS,
+    greet: id === 1 || id % 7 === 0 ? GREET_SECONDS : 0,
     speech: buildSpeech(base),
     tags: buildTags(base),
     original: kind === 'print' ? undefined : 'customer',

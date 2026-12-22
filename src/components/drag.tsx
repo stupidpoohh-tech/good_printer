@@ -9,7 +9,7 @@ import type { Paper, TonerChannel } from '../types';
 export type DragPayload =
   | { kind: 'original' } // 손님이 내민 원본
   | { kind: 'held' } // 손에 든 원본
-  | { kind: 'glass' } // 스캐너 위 원본
+  | { kind: 'glass'; id: number } // 스캐너 위 원본
   | { kind: 'doc'; id: number } // 완성품
   | { kind: 'toner'; ch: TonerChannel }
   | { kind: 'paper'; paper: Paper };
@@ -27,7 +27,7 @@ function accepts(p: DragPayload, target: string): boolean {
       return target === 'glass';
     case 'glass':
     case 'doc':
-      return target === 'customer';
+      return target === (p.kind === 'glass' ? 'owner-' : 'pickup-') + p.id;
     case 'toner':
       return target === 'toner-' + p.ch;
     case 'paper':
@@ -35,7 +35,7 @@ function accepts(p: DragPayload, target: string): boolean {
   }
 }
 
-function drop(p: DragPayload): void {
+function drop(p: DragPayload, target:string): void {
   const dispatch = useGameStore.getState().dispatch;
   switch (p.kind) {
     case 'original':
@@ -45,7 +45,7 @@ function drop(p: DragPayload): void {
     case 'glass':
       return dispatch({ type: 'RETURN_ORIGINAL' });
     case 'doc':
-      return dispatch({ type: 'HANDOFF', id: p.id });
+      return dispatch({ type: 'HANDOFF', id: p.id, recipient: Number(target.slice(7)) });
     case 'toner':
       return dispatch({ type: 'REPLACE_TONER', channel: p.ch });
     case 'paper':
@@ -56,7 +56,9 @@ function drop(p: DragPayload): void {
 /** 비슷한 자리에 잘못 놓았을 때 알려 줌 */
 function miss(p: DragPayload, target: string) {
   const dispatch = useGameStore.getState().dispatch;
-  if (p.kind === 'toner' && target.startsWith('toner-')) {
+  if (p.kind === 'doc' || p.kind === 'glass') {
+    dispatch({type:'HINT',text:'#'+p.id+' 손님에게 건네주세요.'});
+  } else if (p.kind === 'toner' && target.startsWith('toner-')) {
     const c = p.ch.toUpperCase();
     dispatch({ type: 'HINT', text: `${c} 토너는 ${c} 칸에 넣어 주세요` });
   } else if (p.kind === 'paper' && target.startsWith('tray-')) {
@@ -70,7 +72,7 @@ interface DragState {
   lifted: string | null;
   ghost: { node: React.ReactNode; x: number; y: number; w: number; h: number; back: boolean } | null;
 }
-const useDrag = create<DragState>(() => ({ lifted: null, ghost: null }));
+export const useDrag = create<DragState>(() => ({ lifted: null, ghost: null }));
 
 /** 무대(.stage)가 화면에 맞춰 늘고 줄어든 배율 */
 function stageScale(): number {
@@ -97,10 +99,18 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
   const live = useRef({ payload, ghost, size });
   live.current = { payload, ghost, size };
   const cleanup = useRef<() => void>(() => {});
-  useEffect(() => () => cleanup.current(), []);
+  useEffect(() => () => {
+    cleanup.current();
+    if (key && useDrag.getState().lifted===key) {
+      delete document.body.dataset.dragging;
+      useDrag.setState({lifted:null,ghost:null});
+      document.querySelectorAll('.drop-over,.drop-wrong').forEach(el=>el.classList.remove('drop-over','drop-wrong'));
+    }
+  }, [key]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!live.current.payload || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (useDrag.getState().ghost && !useDrag.getState().ghost?.back) return;
     e.preventDefault();
     const sx = e.clientX;
     const sy = e.clientY;
@@ -116,6 +126,7 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
       if (t) t.classList.add(accepts(p, t.dataset.drop!) ? 'drop-over' : 'drop-wrong');
     };
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       if (!started) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         started = true;
@@ -126,20 +137,24 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
       setHover(targetAt(ev.clientX, ev.clientY));
     };
     const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       cleanup.current();
       if (!started) return;
       const t = targetAt(ev.clientX, ev.clientY);
       setHover(null);
       delete document.body.dataset.dragging;
       const ok = !!t && accepts(p, t.dataset.drop!);
-      if (ok) drop(p);
-      else if (t) miss(p, t.dataset.drop!);
+      if (ok) drop(p,t!.dataset.drop!);
+      else miss(p,t?.dataset.drop ?? '');
       if (ok) {
         useDrag.setState({ lifted: null, ghost: null });
       } else {
         // 제자리로 돌아가는 모습
         useDrag.setState((s) => ({ ghost: s.ghost && { ...s.ghost, x: sx, y: sy, back: true } }));
-        window.setTimeout(() => useDrag.setState({ lifted: null, ghost: null }), 190);
+        const returning=useDrag.getState().ghost;
+        window.setTimeout(() => {
+          if (useDrag.getState().ghost===returning) useDrag.setState({lifted:null,ghost:null});
+        },190);
       }
     };
     const cancel = () => {

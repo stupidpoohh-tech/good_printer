@@ -46,11 +46,11 @@ function HelpModal() {
           ))}
         </div>
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-ink-soft">
-          <li>손님이 한마디 한 뒤 요청이 떠요. 말풍선을 누르면 바로 넘어갑니다. 주문서나 동물을 누르면 순서를 바꿀 수 있어요.</li>
+          <li>가운데 손님이 주문하고 오른쪽에서 기다려요. 말풍선을 누르면 바로 넘어갑니다. 주문서나 동물을 누르면 순서를 바꿀 수 있어요.</li>
           <li>복사·스캔은 손님이 내민 원본을 끌어서 복합기 위 스캐너에 놓은 뒤, 작업 종류를 맞추고 시작하세요.</li>
-          <li>다 된 문서는 카운터의 완성품을 손님 쪽으로 끌어다 놓아야 정산됩니다. 제본이 필요한 건 바늘이 가운데 올 때 배출구를 누르세요.</li>
+          <li>카운터 위 서류를 아래의 같은 번호 손님에게 끌어 주세요. 서류와 손님을 차례로 눌러도 됩니다. 제본이 필요한 건 바늘이 가운데 올 때 배출구를 누르세요.</li>
           <li>토너·용지는 「+ 주문」으로 시키면 잠시 뒤 복합기 앞에 놓여요. 토너 상자는 같은 색 칸으로, 용지 묶음은 같은 급지대로 끌어다 넣으세요.</li>
-          <li>제안서는 대량으로 주문이 들어와요. +/−를 꾹 누르면 빠르게 바뀝니다. 번 돈으로 퇴근 후 장비를 살 수 있어요.</li>
+          <li>제안서는 대량으로 주문이 들어와요. +5로 다섯 부씩 더하거나 +/−를 꾹 눌러 조절하세요. 번 돈으로 퇴근 후 장비를 살 수 있어요.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
           닫기
@@ -110,8 +110,8 @@ function TitleScreen({ ready }: { ready: boolean }) {
   return (
     <div className="shop-intro absolute inset-0 z-40">
       <div className="shop-bubble">
-        <h1>오늘도 잘 부탁해요! ♡</h1>
-        <div className="role-line">본사 3층 제본실 · 신입 직원</div>
+        <h1>스!프린트</h1>
+        <div className="role-line">달려라! 제본실 인턴!</div>
         <div className="choose-day">
           <button className="btn h-10 w-10 text-[18px]" onClick={() => setDay((d) => Math.max(1, d - 1))} disabled={day <= 1}>
             ‹

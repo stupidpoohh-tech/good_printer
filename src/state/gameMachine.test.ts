@@ -348,3 +348,31 @@ it('제본 재시도 성공 시 이전 빗나감 알림 제거', () => {
   expect(s.notice).toBeNull();
   expect(s.ready[0].staple?.result).toBe('PERFECT');
 });
+
+describe('접수와 수령',()=>{
+  it('다섯 부 추가와 상한',()=>{
+    let s=run(withActive(),{type:'ADJUST_COPIES',delta:5});
+    expect(s.settings.copies).toBe(6);
+    s=run(s,{type:'ADJUST_COPIES',delta:23},{type:'ADJUST_COPIES',delta:5});
+    expect(s.settings.copies).toBe(30);
+  });
+  it('동시에 방문한 직원의 신원이 겹치지 않음',()=>{
+    const s=guests(5);
+    expect(new Set([s.active!,...s.queue].map(o=>o.customer.id)).size).toBe(5);
+  });
+  it('세 수령 자리를 유지하고 해당 손님에게만 전달',()=>{
+    let s=guests(4);
+    for(let i=0;i<3;i++){
+      s=finishPrint(run(configureFor(withActive({staple:false,formId:'draft',copies:1},s)),{type:'PRINT'}));
+    }
+    expect(s.ready.map(r=>r.order.bay)).toEqual([0,1,2]);
+    expect(run(configureFor(withActive({},s)),{type:'PRINT'}).spool).toBeNull();
+    const wrong=run(s,{type:'HANDOFF',id:2,recipient:3});
+    expect(wrong.ready).toEqual(s.ready);
+    expect(wrong.log.length).toBe(0);
+    s=run(s,{type:'HANDOFF',id:2,recipient:2});
+    expect(s.ready.map(r=>r.order.bay)).toEqual([0,2]);
+    expect(s.settlement?.orderId).toBe(2);
+    expect(run(configureFor(withActive({},s)),{type:'PRINT'}).printing?.bay).toBe(1);
+  });
+});
