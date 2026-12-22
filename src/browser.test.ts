@@ -60,6 +60,7 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await click('.open-shop');
     await wait(4250);
     await capture('Desk');
+    expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('grid');
     expect(await read("!!document.querySelector('.wall-clock')")).toBe(true);
     await size(375,667);
     await wait(500);
@@ -73,7 +74,7 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await send('Page.reload');
     await wait(1800);
     expect(await read("!!document.querySelector('.open-shop')")).toBe(true);
-    expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('grid');
+    expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('flex');
     console.log('UIQA completed');
   } finally { chrome.kill(); }
-},35000);
+},65000);

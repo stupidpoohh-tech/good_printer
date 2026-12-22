@@ -1018,7 +1018,7 @@ function SupplyShelf(){
     ...PAPERS.map(paper=>({kind:'paper' as const,paper}))
   ];
   return <section className="supply-rack" aria-label="인턴 옆 소모품 선반">
-    <svg className="wall-door" viewBox="0 0 150 150" fill="white" stroke="#343434" strokeWidth="3" aria-hidden="true">
+    <svg className="wall-door" preserveAspectRatio="none" viewBox="0 0 150 150" fill="white" stroke="#343434" strokeWidth="3" aria-hidden="true">
       <path d="M8 150V15H138V150M16 150V23H130V150"/>
       <path d="M29 37H117V109H29Z"/>
       <path d="M41 75L65 51M45 87L58 74" stroke="#ddd" />

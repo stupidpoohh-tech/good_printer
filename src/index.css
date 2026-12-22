@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
-/* 회사 서체 Freesentation: public/fonts/ 에 woff2 파일을 넣으면 적용됩니다(없으면 시스템 서체로 폴백). */
+/* 회사 서체 Freesentation: 로컬 설치본이 없으면 시스템 글꼴과 내장 갈무리 사용. */
 @font-face {
   font-family: 'Freesentation';
-  src: local('Freesentation Regular'), local('Freesentation-4Regular'), url('/fonts/Freesentation-Regular.woff2') format('woff2');
+  src: local('Freesentation Regular'), local('Freesentation-4Regular');
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: 'Freesentation';
-  src: local('Freesentation Bold'), local('Freesentation-7Bold'), url('/fonts/Freesentation-Bold.woff2') format('woff2');
+  src: local('Freesentation Bold'), local('Freesentation-7Bold');
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
   font-family: 'Freesentation';
-  src: local('Freesentation Black'), local('Freesentation-9Black'), url('/fonts/Freesentation-Black.woff2') format('woff2');
+  src: local('Freesentation Black'), local('Freesentation-9Black');
   font-weight: 900;
   font-display: swap;
 }

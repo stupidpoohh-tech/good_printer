@@ -149,7 +149,7 @@
 .stage.portrait:has(.shop-intro) .print-shop{align-items:end}
 .stage.portrait:has(.shop-intro) .shop-scene{width:100%;margin-bottom:3%}
 .stage.portrait .shop-intro .shop-bubble{left:10%;width:80%;top:26%;padding:30px 28px 20px}
-.stage.portrait .shop-intro h1{font-size:70px}
+.stage.portrait .shop-intro h1{display:block;font-size:68px}
 .stage.portrait .shop-intro .role-line{font-size:33px}
 .stage.portrait .shop-intro .choose-day button{width:60px;height:60px;font-size:32px}
 .stage.portrait .shop-intro .choose-day>div>div{font-size:22px}
@@ -160,9 +160,17 @@
 .stage.portrait .nb-page{padding-bottom:45px}
 .stage .shop-top:has(.shift-result)~.shop-scene{isolation:isolate}
 .stage:has(.meet-toast) .shop-top strong{visibility:hidden}
-.stage .meet-toast{animation-duration:2.4s}
-.stage .wall-door{top:0;height:49%;width:80%;left:7%}
-.stage .rack-order{bottom:103%}
+.stage .meet-toast.first{animation-duration:3.2s}
+.stage:has(.shift-result,.shift-notice) .meet-toast{display:none}
+.stage .wall-door{top:2%;height:63%;width:80%;left:7%}
+.stage .rack-order{bottom:113%}
+.stage .rack-order svg{transform:translateY(3px)}
+.stage.portrait.short .open-counter .counter-stage .shop-bubble:before{height:11cqh}
+.stage.portrait.short .open-counter .counter-stage .shop-bubble:after{height:calc(11cqh - 7px)}
+.stage.portrait .slips .steps{font-size:15px}
+.stage.portrait .slips:not(.crowded) button>strong{font-size:19px}
+.stage.portrait .slips:not(.crowded) button>small{font-size:17px}
+.stage.portrait .slips:not(.crowded) b.tab>svg{height:27px;width:27px}
 .stage .rack-order svg{background:white}
 .stage .rack-frame{bottom:-1%}
 .stage .open-counter .shop-picture .office-clerk{clip-path:inset(0 46% 0 24%)}
