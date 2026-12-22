@@ -71,6 +71,8 @@ export const PLAY_PHASES: Phase[] = ['ORDER_ACTIVE', 'CONFIGURING', 'SPOOLING', 
 
 export type FxKind =
   | 'click'
+  | 'leaf'
+  | 'roller'
   | 'deny'
   | 'arrive'
   | 'print'
@@ -600,7 +602,7 @@ function tick(state: GameState, rawDt: number): GameState {
         else paperStock[d.paper] += 1;
       }
       const names = arrived.map((d) => (d.kind === 'toner' ? d.ch.toUpperCase() + ' 토너' : paperName(d.paper) + ' 용지')).join('·');
-      s = pushFx(notice({ ...s, tonerStock, paperStock }, `${names} 도착! 복합기 앞에서 끌어다 넣으세요`), 'deliver');
+      s = pushFx(notice({ ...s, tonerStock, paperStock }, `${names} 도착! 인턴 옆 선반에서 꺼내세요`), 'deliver');
     }
   }
   if (s.staple && s.pins) {
@@ -625,6 +627,7 @@ function tick(state: GameState, rawDt: number): GameState {
         const take = Math.min(need - fed, s.paper[job.paper]);
         s.paper = { ...s.paper, [job.paper]: s.paper[job.paper] - take };
         fed += take;
+        if (take > 0) s=pushFx(s,'roller');
       }
       if (fed < need) {
         s = pushFx(notice({ ...s, fault: 'paper', spool: { ...sp, fed } }, `${paperName(job.paper)} 용지가 떨어졌어요! 용지 묶음을 급지대로 끌어 주세요`), 'deny');
@@ -672,7 +675,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return tick(state, action.dt);
 
     case 'SELECT_FORM':
-      return updateSettings(state, { formId: action.formId, mode: 'print' });
+      return updateSettings(state, { formId: action.formId, mode: 'print' }, 'leaf');
     case 'SET_MODE':
       return state.settings.mode === action.mode ? state : updateSettings(state, { mode: action.mode }, 'mode');
     case 'CYCLE_MODE':

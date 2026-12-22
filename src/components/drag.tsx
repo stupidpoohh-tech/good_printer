@@ -70,7 +70,7 @@ function miss(p: DragPayload, target: string) {
 interface DragState {
   /** 지금 들고 있는 물건의 키 (원래 자리를 흐리게) */
   lifted: string | null;
-  ghost: { node: React.ReactNode; x: number; y: number; w: number; h: number; back: boolean } | null;
+  ghost: { node: React.ReactNode; x: number; y: number; w: number; h: number; angle: number; back: boolean } | null;
 }
 export const useDrag = create<DragState>(() => ({ lifted: null, ghost: null }));
 
@@ -115,6 +115,7 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
     const sx = e.clientX;
     const sy = e.clientY;
     let started = false;
+    let lastX=sx;
     let hover: HTMLElement | null = null;
     const p = live.current.payload;
     const scale = stageScale();
@@ -133,7 +134,9 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
         document.body.dataset.dragging = p.kind;
         useDrag.setState({ lifted: keyOf(p) });
       }
-      useDrag.setState({ ghost: { node: live.current.ghost, x: ev.clientX, y: ev.clientY, w, h, back: false } });
+      const angle=Math.max(-12,Math.min(12,(ev.clientX-lastX)*.65));
+      lastX=ev.clientX;
+      useDrag.setState({ ghost: { node: live.current.ghost, x: ev.clientX, y: ev.clientY, w, h, angle, back: false } });
       setHover(targetAt(ev.clientX, ev.clientY));
     };
     const end = (ev: PointerEvent) => {
@@ -191,7 +194,7 @@ export function DragLayer() {
   return createPortal(
     <div
       className={'drag-ghost' + (ghost.back ? ' back' : '')}
-      style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h }}
+      style={{ left: ghost.x, top: ghost.y, width: ghost.w, height: ghost.h, rotate: (ghost.back?0:ghost.angle)+'deg' }}
       aria-hidden="true"
     >
       {ghost.node}

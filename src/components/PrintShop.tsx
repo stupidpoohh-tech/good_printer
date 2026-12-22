@@ -4,7 +4,7 @@ import { MAX_COPIES, READY_LIMIT, SUPPLY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, f
 import { DragLayer, useDrag, useDraggable } from './drag';
 import { create } from 'zustand';
 
-/** 소모품 주문 창 (CMYK 칸·바닥의 주문 버튼 어디서 열어도 같은 창) */
+/** 소모품 주문 창 (CMYK 칸·선반의 주문 버튼 어디서 열어도 같은 창) */
 const useSupplyMenu = create<{ open: boolean }>(() => ({ open: false }));
 const setSupplyMenu = (open: boolean) => useSupplyMenu.setState({ open });
 import { CUSTOMERS } from '../data/orders';
@@ -31,6 +31,19 @@ export function Art({ box, className = '' }: { box: string; className?: string }
 export const TONER_COLORS: Record<TonerChannel, string> = { c: '#00B7FF', m: '#FF3D9A', y: '#FFD21F', k: '#111111' };
 const CHANNELS: TonerChannel[] = ['c', 'm', 'y', 'k'];
 
+function ShiftDisplay(){
+  const paid=useGame(g=>g.clock-g.resultShownAt<3.2?g.settlement:null);
+  const notice=useGame(g=>g.notice);
+  const grade=paid?.tags.length?'error':paid?.perfect?'perfect':'good';
+  if(paid) return <div key={paid.orderId} role="status" className={'shift-result '+grade}>
+    <b>#{paid.orderId} {grade==='error'?'실수!':grade==='perfect'?'PERFECT!':'GOOD!'}</b>
+    <span>{paid.net>=0?'+':''}{formatWon(paid.net)}</span>
+    {paid.tags.length>0 && <small>{paid.tags.join(' · ')}</small>}
+  </div>;
+  if(notice) return <div role="status" className={'shift-notice'+(/빗나감|초과|부족|떨어|비었|걸림|없어요/.test(notice.text)?' miss':'')}>{notice.text}</div>;
+  return <strong><Art box="35 24 55 59"/>스!프린트, 달려라! 제본실 인턴!</strong>;
+}
+
 function TopLine() {
   const day = useGame((g) => g.day);
   const time = useGame((g) => formatClock(g.clock, g.dayLength));
@@ -41,10 +54,7 @@ function TopLine() {
   const setUi = useGameStore((s) => s.setUi);
   return (
     <header className="shop-top">
-      <strong>
-        <Art box="35 24 55 59" />
-        스!프린트, 달려라! 제본실 인턴!
-      </strong>
+      <ShiftDisplay/>
       <div className="shift">
         DAY {day}　|　{closed ? '퇴근 시간' : time}
       </div>
@@ -230,7 +240,7 @@ function Tickets() {
 /** 카운터 위 완성품: 끌어서 손님에게 건네줌 */
 function ReadyDoc({order,stapled,selected,pick}:{order:Order;stapled:boolean;selected:boolean;pick:()=>void}){
   const id=order.id;
-  const {lifted,bind}=useDraggable({kind:'doc',id},<Sheet stapled={stapled}/>,[56,66]);
+  const {lifted,bind}=useDraggable({kind:'doc',id},<span className="held-sheet"><Sheet stapled={stapled}/><b>#{id}</b></span>,[56,66]);
   return <button type="button" className={'ready-doc'+(lifted?' lifted':'')} aria-pressed={selected}
     aria-label={'완성품 #'+id+' · '+order.customer.name+'에게 건네기'} {...bind}
     onClick={()=>{if(!useDrag.getState().ghost)pick()}}>
@@ -267,12 +277,12 @@ function Counter() {
   const waiting = useGame((g) => g.queue);
   const title = useGame((g) => g.phase === 'TITLE');
   const handoff = useGame((g) => g.handoff);
-  const paid = useGame((g) => (g.clock - g.resultShownAt < 3.2 ? g.settlement : null));
-  const grade = paid?.tags.length ? 'error' : paid?.perfect ? 'perfect' : 'good';
+
+
   const printing = useGame((g) => g.printing);
   const tray = useGame((g) => g.tray);
   const ready = useGame((g) => g.ready);
-  const notice=useGame(g=>g.notice);
+
   const held=useGame(g=>g.held);
   const glass=useGame(g=>g.glass);
   const greeting=!!order && order.greet>0;
@@ -338,6 +348,8 @@ function Counter() {
             <div className="desk" aria-hidden="true">
               <span>접수</span><span>수령</span>
             </div>
+            <SupplyShelf />
+            {handoff && !handoff.result.walkout && <div className="thank-you" role="status">#{handoff.order.id} {handoff.line}</div>}
             <div className="visitors">
               {people.map(o=>{
                 const id=o.id;
@@ -382,22 +394,6 @@ function Counter() {
               aria-live="polite" onClick={()=>greeting && dispatch({type:'SKIP_GREET'})}>
               {bubble}
             </div>}
-            <div className="counter-feedback">
-              {paid && (
-                <div key={paid.orderId} role="status" className={'paid-slip ' + grade}>
-                  <b>
-                    #{paid.orderId} {grade === 'error' ? '실수!' : grade === 'perfect' ? 'PERFECT!' : 'GOOD!'}
-                  </b>
-                  <strong className="paid-amount">
-                    {paid.net > 0 && <Coin />}
-                    {paid.net > 0 ? '+' + paid.net.toLocaleString('ko-KR') : formatWon(paid.net)}
-                  </strong>
-                  {handoff?.order.id===paid.orderId && <small>{handoff.line}</small>}
-                  {paid.tags.length > 0 && <small>{paid.tags.join(' · ')}</small>}
-                </div>
-              )}
-              {notice && <div className={'shop-note' + (/빗나감|초과|부족|떨어|비었/.test(notice.text) ? ' miss' : '')}>{notice.text}</div>}
-            </div>
           </>
         )}
       </div>
@@ -413,26 +409,29 @@ function Shelf() {
   const [more, setMore] = useState(false);
   const forms = more ? FORMS.filter((f) => f.trapOf) : MAIN_FORMS;
   const off = mode !== 'print';
+  if(off)return <section className="shop-shelf scan-bed" aria-label="스캐너 유리" data-drop="glass">
+    <div className="platen"><ScannerGlass/><ScanBeam/></div>
+    <span className="scan-caption">{mode==='copy'?'복사':'스캔'} · 원본대</span>
+  </section>;
   return (
-    <section className={'shop-shelf' + (off ? ' off' : '')} aria-label="서식 선택">
+    <section className="shop-shelf" aria-label="서식 선택">
       <h2>서식 선택</h2>
       <button className="second-shelf" onClick={() => setMore(!more)}>
         {more ? '‹ 기본 서식' : '다른 서식 ›'}
       </button>
-      {off && <div className="shelf-off">{mode === 'copy' ? '복사' : '스캔'}는 서식 없이 원본으로 작업해요</div>}
       <div className={more ? 'reams alternate' : 'reams'}>
         {forms.map((f) => {
           const n = MAIN_FORMS.findIndex((m) => m.id === (f.trapOf ?? f.id));
           return (
-            <button key={f.id} title={f.name + ' (' + (FORMS.indexOf(f) + 1) + ')'} aria-pressed={!off && selected === f.id} onClick={() => dispatch({ type: 'SELECT_FORM', formId: f.id })}>
+            <button key={f.id} title={f.name + ' (' + (FORMS.indexOf(f) + 1) + ')'} aria-pressed={selected === f.id} onClick={() => dispatch({ type: 'SELECT_FORM', formId: f.id })}>
               <svg viewBox="0 0 120 100" aria-hidden="true" fill="white" stroke="#111" strokeWidth="4" strokeLinejoin="round">
                 {[22, 12, 2].map((y) => (
-                  <g key={y} transform={'translate(0 ' + y + ')'}>
+                  <g key={y} className={y===2?'top-sheet':''} transform={'translate(0 ' + y + ')'}>
                     <path d="M8 56L41 5H111V18L80 68H8Z" />
                     <path d="M8 56H80L111 5M80 56V68" fill="none" />
                   </g>
                 ))}
-                <g transform="translate(46 19) skewX(-32)" stroke="#555" strokeWidth="2" fill="none">
+                <g className="sheet-ink" transform="translate(46 19) skewX(-32)" stroke="#555" strokeWidth="2" fill="none">
                   {n === 0 && <path d="M0 0H46V24H0ZM0 8H46M0 16H46M16 0V24M31 0V24" />}
                   {n === 1 && <path d="M4 0H43M0 9H48M0 17H48M0 25H36" />}
                   {n === 2 && <path d="M0 0H46V7H0ZM6 12H40M6 18H40M6 24H28" />}
@@ -502,7 +501,7 @@ function Cartridges() {
 
 const PAPERS: Paper[] = ['A4', 'A3', 'special'];
 
-/** 소모품 주문: 토너·용지 (도착하면 복합기 앞에 놓임) */
+/** 소모품 주문: 토너·용지 (도착하면 인턴 옆 선반에 놓임) */
 function SupplyMenu({ close }: { close: () => void }) {
   const toner = useGame((g) => g.toner);
   const stock = useGame((g) => g.tonerStock);
@@ -518,7 +517,7 @@ function SupplyMenu({ close }: { close: () => void }) {
       <div className="shop-ink" role="dialog" aria-label="소모품 주문">
         <div className="ink-head">
           <span>
-            소모품 주문 <small>도착하면 복합기 앞에 놓여요 · 끌어서 넣기</small>
+            소모품 주문 <small>도착하면 인턴 옆 선반에 놓여요 · 끌어서 넣기</small>
           </span>
           <button onClick={close}>닫기</button>
         </div>
@@ -535,7 +534,7 @@ function SupplyMenu({ close }: { close: () => void }) {
                 <small>{Math.floor(toner[ch])}%</small>
               </span>
               <span className="stock">
-                앞에 {stock[ch]}
+                재고 {stock[ch]}
                 {eta.length > 0 && <em>배송 {eta[0]}초</em>}
               </span>
               <button disabled={stock[ch] + eta.length >= TONER_STOCK_LIMIT} onClick={() => dispatch({ type: 'ORDER_TONER', channel: ch })}>
@@ -558,7 +557,7 @@ function SupplyMenu({ close }: { close: () => void }) {
                 <small>{paper[p]}장</small>
               </span>
               <span className="stock">
-                앞에 {reams[p]}
+                재고 {reams[p]}
                 {eta.length > 0 && <em>배송 {eta[0]}초</em>}
               </span>
               <button disabled={reams[p] + eta.length >= SUPPLY_LIMIT} onClick={() => dispatch({ type: 'ORDER_PAPER', paper: p })}>
@@ -682,6 +681,11 @@ function PrinterStatus() {
 }
 
 /** 복합기 뚜껑 위 스캐너 유리: 원본을 끌어다 놓는 자리 */
+function ScanBeam(){
+  const position=useGame(g=>g.spool && g.job?.mode!=='print' ? g.spool.elapsed/g.spool.duration : null);
+  return position===null?null:<i aria-hidden="true" className="scan-beam" style={{left:4+92*position+'%'}}/>;
+}
+
 function ScannerGlass() {
   const held = useGame((g) => g.held);
   const glass = useGame((g) => g.glass);
@@ -691,7 +695,7 @@ function ScannerGlass() {
   const working = glass !== null && printing?.id === glass;
   const { lifted, bind } = useDraggable(glass !== null && !working ? { kind: 'glass', id: glass } : null, <Sheet lines={5} />, [44, 56]);
   if (glass === null) {
-    if (held === null && offer === null) return null;
+    if (held === null && offer === null) return <span className="glass-empty">원본 대기</span>;
     return (
       <div className="scanner-glass place" data-drop="glass">
         <span className="slot-mark" />
@@ -709,30 +713,54 @@ function ScannerGlass() {
   );
 }
 
+function MachineLid(){
+  const mode=useGame(g=>g.settings.mode);
+  const hasOriginal=useGame(g=>g.glass!==null || g.held!==null || g.active?.original==='customer');
+  const scan=useGame(g=>!!g.spool && g.job?.mode!=='print');
+  const open=mode!=='print' && !scan;
+  const working=useGame(g=>!!g.spool && !g.fault && !g.paused);
+  return <div className={'lid-unit'+(open?' opened':'')+(working?' running':'')} data-drop={hasOriginal?'glass':undefined}>
+    <svg viewBox="0 0 540 100" preserveAspectRatio="none" aria-hidden="true">
+      <g fill="white" stroke="#111" strokeWidth="4" strokeLinejoin="round">
+        <path d="M8 99L40 69H497L531 99M36 70L80 43H484L503 70Z"/>
+        <path fill="#ddd" d="M70 63L92 50H460L472 63Z"/>
+        <g className="hinge">
+          <path d="M40 53L81 11H486L502 53V68H40Z"/>
+          <path d="M40 53H502M65 47L95 17H290L268 47ZM346 46L363 27H464L472 46Z"/>
+          <path d="M94 34H232M246 33H259" fill="none"/>
+        </g>
+      </g>
+    </svg>
+    {mode==='print' && hasOriginal && <ScannerGlass/>}
+  </div>;
+}
+
 function PaperFeed() {
   const spool = useGame((g) => g.spool);
   const fault = useGame((g) => g.fault);
   const tray = useGame((g) => g.tray);
-  const job = useGame((g) => g.job);
   // The simulation clock stops during a jam, pause or refill.
-  const sheets = job?.mode === 'scan' ? 0 : (job?.copies ?? 1);
+  const sheets = spool?.sheets ?? 0;
   const count = spool && sheets ? (sheets * spool.elapsed) / spool.duration : 0;
   const progress = Math.min(1, (count % 1) * 1.17);
-  const step = Math.floor(progress * 14) / 14;
-  const stack = Math.min(3, tray.length + Math.floor(count));
+  const step=Math.floor(progress*14)/14;
+  const flex=Math.round(Math.sin(step*Math.PI)*10);
+  const drop=progress===1?Math.floor((count%1-.85)*46):0;
+  const stack = Math.min(5, tray.reduce((n,w)=>n+w.job.copies,0) + Math.floor(count));
   const feeding = !!spool && sheets > 0 && fault !== 'paper';
   return (
     <div className="slot">
       <svg aria-hidden="true" viewBox="0 0 200 130" className="feed">
+        {feeding && <path d="M2 8L9 14M5 31H0M191 14L198 8M195 31H200" fill="none" stroke="#111" strokeWidth="4" opacity={step<.5?1:0}/>} 
         <rect x="14" y="10" width="172" height="31" rx="3" fill="#111" />
         <rect x="24" y="19" width="151" height="4" fill="#666" />
         <svg y="25" width="200" height="105" overflow="hidden">
           {Array.from({ length: stack }, (_, i) => (
-            <path key={i} transform={'translate(0 ' + (9 - i * 4) + ')'} d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4" />
+            <path key={i} transform={'translate(0 ' + (16 - i * 4) + ')'} d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4" />
           ))}
           {(stack > 0 || feeding) && (
-            <g transform={'translate(0 ' + (feeding ? Math.round((step - 1) * 84) : 0) + ')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
-              <path d="M37 -4H164L141 81H9Z" fill="white" stroke="#111" strokeWidth="4" />
+            <g transform={'translate(0 ' + (feeding ? Math.round((step - 1) * 84)+drop : 0) + ')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
+              <path d={'M37 -4H164L141 81Q74 '+(81+flex)+' 9 81Z'} fill="white" stroke="#111" strokeWidth="4" />
               <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4" />
             </g>
           )}
@@ -750,6 +778,23 @@ function PaperFeed() {
       )}
     </div>
   );
+}
+
+function BindingFeedback(){
+  const event=useGame(g=>g.fx.slice().reverse().find(e=>e.kind.startsWith('staple_')));
+  const [shown,setShown]=useState(0);
+  useEffect(()=>{
+    if(!event)return;
+    setShown(event.id);
+    const timer=window.setTimeout(()=>setShown(0),650);
+    return ()=>window.clearTimeout(timer);
+  },[event]);
+  if(!event||shown!==event.id)return null;
+  const grade=event.kind.slice(7);
+  return <span key={event.id} className={'stamp-effect '+grade} role="status">
+    {grade!=='miss' && <span className="punched"><Sheet stapled/></span>}
+    <b>{grade.toUpperCase()}!</b>
+  </span>;
 }
 
 function Output() {
@@ -782,6 +827,7 @@ function Output() {
       }}
     >
       <PaperFeed />
+      <BindingFeedback/>
       <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
         <g textAnchor="middle" fontSize="22" fontWeight="900" stroke="white" strokeWidth="5" paintOrder="stroke">
           <text x="43" y="48" fill="#0a8fd0">GOOD</text>
@@ -799,7 +845,14 @@ function Output() {
         </g>
       </svg>
       <div className="stapler">
-        <Art box="1472 688 129 86" />
+        <svg viewBox="0 0 130 86" aria-hidden="true" stroke="#111" strokeWidth="5" fill="white" strokeLinejoin="round">
+          <path d="M6 69H121V80H6ZM86 52H117V69H86Z"/>
+          <g className="stamp-arm">
+            <path d="M14 28L113 50V64L14 39Z"/>
+            <path d="M9 11H23V7L94 21L111 29L121 40V55L5 29V18H9Z"/>
+            <path d="M15 32V47H23V35" fill="#111"/>
+          </g>
+        </svg>
         <span>{!pins ? '심 보충!' : on ? '지금 콕!' : finisher ? 'AUTO' : 'SPACE'}</span>
       </div>
     </button>
@@ -842,56 +895,47 @@ function SupplyItem({ payload, count, label, children }: { payload: { kind: 'ton
   const { lifted, bind } = useDraggable(payload, children, [58, 44]);
   return (
     <span className={'supply' + (lifted ? ' lifted' : '')} aria-label={label} title={label} {...bind}>
-      {children}
+      <span className="stock-art" key={count}>{children}</span>
       {count > 1 && <em>×{count}</em>}
     </span>
   );
 }
 
-/** 복합기 앞 바닥: 배송 온 토너·용지가 놓이는 곳 */
-function SupplyFloor({ onOrder }: { onOrder: () => void }) {
-  const stock = useGame((g) => g.tonerStock);
-  const reams = useGame((g) => g.paperStock);
-  const deliveries = useGame((g) => g.deliveries);
-  const empty = !CHANNELS.some((c) => stock[c]) && !PAPERS.some((p) => reams[p]) && !deliveries.length;
-  return (
-    <div className="supply-floor" aria-label="복합기 앞 소모품">
-      <div className="supplies">
-        {empty && <span className="floor-empty">복합기 앞이 비었어요</span>}
-        {CHANNELS.filter((c) => stock[c] > 0).map((c) => (
-          <SupplyItem key={c} payload={{ kind: 'toner', ch: c }} count={stock[c]} label={`${c.toUpperCase()} 토너 ${stock[c]}통, ${c.toUpperCase()} 칸으로 끌기`}>
-            <TonerBox ch={c} />
-          </SupplyItem>
-        ))}
-        {PAPERS.filter((p) => reams[p] > 0).map((p) => (
-          <SupplyItem key={p} payload={{ kind: 'paper', paper: p }} count={reams[p]} label={`${paperName(p)} 용지 ${reams[p]}묶음, ${paperName(p)} 급지대로 끌기`}>
-            <Ream paper={p} />
-            <small className="ream-name">{paperName(p)}</small>
-          </SupplyItem>
-        ))}
-        {deliveries.map((d) => (
-          <span key={d.id} className="supply coming" aria-label="배송 중">
-            {d.kind === 'toner' ? <TonerBox ch={d.ch} /> : <Ream paper={d.paper} />}
-            <em>{Math.ceil(d.eta)}초</em>
-          </span>
-        ))}
-      </div>
-      <button className="order-btn" onClick={onOrder}>
-        + 주문
-      </button>
+/** One shelf cell per supply type, including the next delivery. */
+function SupplyShelf(){
+  const stock=useGame(g=>g.tonerStock);
+  const paper=useGame(g=>g.paperStock);
+  const deliveries=useGame(g=>g.deliveries);
+  const open=useSupplyMenu(m=>m.open);
+  const cells=[
+    ...CHANNELS.map(ch=>({kind:'toner' as const,ch})),
+    ...PAPERS.map(paper=>({kind:'paper' as const,paper}))
+  ];
+  return <section className="supply-rack" aria-label="인턴 옆 소모품 선반">
+    <Art className="rack-machine" box="646 400 294 152"/>
+    <div className="rack-bins">
+      {cells.map(payload=>{
+        const key=payload.kind==='paper'?payload.paper:payload.ch;
+        const count=payload.kind==='paper'?paper[payload.paper]:stock[payload.ch];
+        const eta=deliveries.find(d=>d.kind==='paper'?d.paper===key:d.ch===key)?.eta;
+        const name=payload.kind==='paper'?paperName(payload.paper)+' 용지':payload.ch.toUpperCase()+' 토너';
+        const label=name+' '+count+(payload.kind==='paper'?'묶음 · 급지대로 끌기':'통 · 같은 색 칸으로 끌기');
+        const icon=payload.kind==='paper'?<><Ream paper={payload.paper}/><small className="ream-name">{paperName(payload.paper)}</small></>:<TonerBox ch={payload.ch}/>;
+        return <div key={key} className="rack-bin">
+          {count>0 ? <SupplyItem payload={payload} count={count} label={label}>{icon}</SupplyItem>
+            : eta!==undefined ? <span className="supply coming">{icon}</span> : null}
+          {eta!==undefined && <small className="eta" aria-label={name+' 배송 중'}>{Math.ceil(eta)}초</small>}
+        </div>
+      })}
+      <button className="rack-order" aria-expanded={open} aria-label="선반에서 소모품 주문" onClick={()=>setSupplyMenu(!open)}>+ 주문</button>
     </div>
-  );
+  </section>;
 }
 
-function FloorWithMenu() {
-  const open = useSupplyMenu((m) => m.open);
-  useEffect(() => () => setSupplyMenu(false), []);
-  return (
-    <div className="floor-wrap">
-      <SupplyFloor onOrder={() => setSupplyMenu(true)} />
-      {open && <SupplyMenu close={() => setSupplyMenu(false)} />}
-    </div>
-  );
+function OrderWindow(){
+  const open=useSupplyMenu(m=>m.open);
+  useEffect(()=>()=>setSupplyMenu(false),[]);
+  return open?<SupplyMenu close={()=>setSupplyMenu(false)}/>:null;
 }
 
 export function PrintShop() {
@@ -901,8 +945,7 @@ export function PrintShop() {
       <TopLine />
       <Counter />
       <section className="shop-machine" aria-label="복합기">
-        <Art className="lid" box="955 98 699 156" />
-        {!title && <ScannerGlass />}
+        <MachineLid/>
         <PrinterStatus />
         <Shelf />
         <Controls />
@@ -911,7 +954,7 @@ export function PrintShop() {
           <Art className="drawer" box="955 835 699 86" />
           {!title && <PaperTrays />}
         </div>
-        {!title ? <FloorWithMenu /> : <div />}
+        {!title && <OrderWindow />}
       </section>
       <DragLayer />
     </div>
