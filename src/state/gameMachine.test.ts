@@ -152,3 +152,21 @@ describe('주문 대기와 병행 작업',()=>{
     expect(s.tray.length+s.log.length).toBe(1);
   });
 });
+
+describe('추가 요청과 소모품',()=>{
+  it('긴급 주문과 추가 부수는 해당 주문에만 적용',()=>{
+    let s=tickFor({...started(),orderCounter:5},1.2);
+    expect(s.active?.urgent).toBe(true);
+    s=tickFor({...s,active:{...s.active!,id:8,copies:1,urgent:false}},3);
+    expect(s.active?.copies).toBe(2);
+    expect(s.active?.revised).toBe(true);
+    expect(tickFor(s,3).active?.copies).toBe(2);
+  });
+  it('심이 없으면 보충할 때까지 제본물이 유지됨',()=>{
+    let s=configureFor(tickFor(started(),7));
+    s=run({...s,pins:0,active:{...s.active!,staple:true}},{type:'PRINT'});
+    s=tickFor(s,s.spool!.duration+.1);
+    expect(run(s,{type:'STAPLE_HIT'}).tray.length).toBe(1);
+    expect(run(s,{type:'RELOAD_PINS'}).pins).toBe(5);
+  });
+});

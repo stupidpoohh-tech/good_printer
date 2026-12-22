@@ -94,9 +94,9 @@ function Counter() {
         <path fill="white" d="M327 367H435V414H401V384H327Z"/>
         <path fill="black" d="M354 406V396H357V388H362V383H368V379H387V381H394V386H398V393H402V415H354Z"/>
         {!title && <g>
-          <path fill="white" d="M480 697H500L516 656V621H542L570 571H639L672 575L696 589L743 620L779 673V722H827V904H480Z"/>
-          <path stroke="#111" strokeWidth="5" fill="white" d="M514 624H588L617 669V714H478M478 693H617M588 624V714M480 854H830"/>
-          <path stroke="#111" strokeWidth="4" fill="white" d="M653 570V636H719V646H731V635H733M653 588H708M653 611H726M674 595H695"/>
+          <path fill="white" d="M480 697H500L516 656V602H555L570 571H639L672 575L696 589L743 620L779 673V722H827V904H480Z"/>
+          <path stroke="#111" strokeWidth="5" fill="white" d="M510 624H588L617 669V714H478M478 693H617M588 624V714M480 854H946"/>
+          <path stroke="#111" strokeWidth="4" fill="white" d="M653 570V636H719V646H731V635H754M653 588H754M653 611H754M674 595H695"/>
         </g>}
       </svg>
     </div>
@@ -106,15 +106,15 @@ function Counter() {
           <span>{o.patience<9?'!! ':''}#{o.id}</span><Pet order={o}/>
         </button>)}
       </div>
-      {order && <div key={order.id} className="guest"><Pet order={order}/></div>}
-      <div key={order?.id??0} className="shop-bubble anim-pop" aria-live="polite">
+      {order && <div key={'pet-'+order.id} className="guest"><Pet order={order}/></div>}
+      <div key={'talk-'+(order?.id??0)} className="shop-bubble anim-pop" aria-live="polite">
         {order ? <>
           <small>#{order.id} · {order.customer.name} {order.urgent?' · 긴급 +500원':order.revised?' · 부수 변경':''}</small>
           <b>{request}</b>
           <div className="shop-tags">{order.tags.map(tag=><span key={tag}>{tag}</span>)}<em>♡</em></div>
         </> : tray.length ? '출력물을 제본해 주세요!' : printing ? '인쇄 중이에요…' : '다음 손님을 기다리는 중…'}
       </div>
-      {paid && <div key={paid.orderId} role="status" className="paid-slip">#{paid.orderId} {paid.tags.join(' · ')||paid.staple?.result||'완료'} {paid.net>=0?'+':''}{formatWon(paid.net)}</div>}
+      {paid && <div key={'paid-'+paid.orderId} role="status" className="paid-slip">#{paid.orderId} {paid.tags.join(' · ')||paid.staple?.result||'완료'} {paid.net>=0?'+':''}{formatWon(paid.net)}</div>}
       {notice && <div className="shop-note">{notice.text}</div>}
     </>}
     </div>
