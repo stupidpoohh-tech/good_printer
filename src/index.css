@@ -230,7 +230,7 @@ img {
 .doc-thumb {display:block;width:52px;height:76px;flex:none}
 .doc-thumb>* {grid-area:1/1;transform:scale(.69);transform-origin:top left}
 .paper-rack button[aria-pressed=true] {background:#2455ff;color:white;border:2px solid #102b7f;box-shadow:0 5px #102b7f;transform:translateY(-3px)}
-.paper-rack button[aria-pressed=true] .kbd {color:white;border-color:white}
+.paper-rack button[aria-pressed=true] .kbd {color:white;border-color:white;background:transparent}
 .doc-thumb {color:#171717}
 @media(hover:hover){.paper-rack button[aria-pressed=false]:hover {background:#edf2ff;border-color:#2455ff;transform:translateY(-2px)}}
 .console-deck {background:#fafaf7;border-block:2px solid #171717;box-shadow:inset 0 -6px #cccdc8;padding:12px 20px 16px;display:flex;flex-direction:column;justify-content:space-between}
@@ -346,3 +346,6 @@ img {
 .portrait.short .doc-thumb {height:53px;width:38px}
 .portrait.short .doc-thumb>* {transform:scale(.51)}
 .portrait.short .command-bank>button:first-of-type {top:125px}
+
+.portrait .match-layer .grid.grid-cols-4 div {font-size:19px;line-height:22px}
+.portrait.short .match-layer .grid.grid-cols-4 div {font-size:16px;line-height:18px}
