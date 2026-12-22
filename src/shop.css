@@ -1,0 +1,118 @@
+/* Draw the interactive shop on the same two stages as the game clock. */
+.stage {font-family:'Freesentation','Pretendard','Malgun Gothic',sans-serif;background:white;color:#090909}
+.shop-host {position:absolute;inset:8px}
+.print-shop {height:100%;display:grid;grid-template-columns:56.8% 1fr;grid-template-rows:58px 1fr;border:4px solid;border-radius:13px;overflow:hidden;background:#fff;font-weight:700;letter-spacing:-.03em}
+.stage .shop-top {grid-column:1/-1;display:flex;align-items:center;gap:18px;border-bottom:3px solid;padding:0 16px;font-size:21px;white-space:nowrap}
+.shop-top strong,.shop-top nav,.shop-line,.choose-day,.intro-help {display:flex;align-items:center;gap:10px}
+.shop-top strong {font-size:29px;font-weight:900;margin-right:auto}
+.shop-top strong svg {width:36px;height:40px}
+.shop-top nav {gap:6px}
+.shop-top button {min-width:33px;height:34px;border:2px solid;border-radius:6px;line-height:1}
+.shop-scene {position:relative;min-height:0;border-right:4px solid;overflow:hidden}
+.shop-picture,.shop-picture>svg {position:absolute;inset:0;width:100%;height:100%}
+.shop-bubble {position:absolute;left:34%;top:5%;width:61%;padding:17px 20px;background:white;border:3px solid;border-radius:24px;font-size:26px;line-height:1.23;font-weight:900;word-break:keep-all;letter-spacing:-.035em}
+.shop-bubble:before,.shop-bubble:after {content:'';position:absolute;top:100%;left:45%;width:44px;height:68px;background:black;clip-path:polygon(18% 0,100% 0,0 100%)}
+.shop-bubble:after {margin-top:-2px;margin-left:4px;background:white;width:35px;height:57px}
+.shop-tags {display:flex;gap:6px;margin-top:12px;align-items:center;flex-wrap:wrap;font-size:19px}
+.shop-tags span {border:2px solid;border-radius:7px;padding:2px 6px;white-space:nowrap}
+.shop-tags em {font:900 23px sans-serif}
+.receipt {font-size:17px;margin:8px 0}
+.shop-line {position:absolute;bottom:12%;left:2%;width:47%;font-size:15px}
+.shop-line div {height:10px;flex:1;border:2px solid}
+.shop-line i {display:block;height:100%}
+.shop-note {position:absolute;bottom:1%;left:1%;background:#111;color:white;padding:7px 14px;font-size:18px}
+.shop-intro .shop-bubble {left:20%;top:11%;width:31%;text-align:center;padding:12px 18px}
+.shop-intro .shop-bubble:before,.shop-intro .shop-bubble:after {left:62%}
+.choose-day,.intro-help {justify-content:center;margin-top:6px}
+.open-shop {background:#111;color:white;padding:7px 20px;width:83%;font-size:22px;border-radius:8px;margin-top:9px}
+.intro-help {font-size:15px}
+.shop-machine {min-width:0;min-height:0;display:grid;grid-template-rows:19% 26% 26% 19% 10%;padding:6px;position:relative}
+.shop-machine>.lid,.shop-machine>.drawer {width:100%;height:100%;display:block}
+.shop-shelf,.shop-controls,.shop-output {position:relative;margin:0 12px 0 3px;border:3px solid #111;border-right-width:4px;border-radius:15px;background:white}
+.shop-shelf {border-top:0;border-radius:0 0 12px 12px;box-shadow:10px 0 white,13px 0 black}
+.shop-shelf:before,.shop-controls:before {content:'';position:absolute;inset:13px 10px 5px;border:2px solid;border-radius:12px;pointer-events:none}
+.shop-machine h2,.second-shelf {position:absolute;top:0;left:25px;background:white;padding:0 8px;font-weight:900;font-size:23px;line-height:1.15}
+.second-shelf {left:auto;right:27px;font-size:15px;line-height:27px}
+.reams {position:absolute;inset:28px 14px 8px;display:flex;align-items:stretch;justify-content:center}
+.reams:before {content:'';position:absolute;bottom:28%;left:0;right:0;height:29%;border:2px solid;border-bottom-width:3px;transform:skewX(-25deg) scaleX(.968)}
+.reams button {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:19.6%;gap:4px;white-space:nowrap;min-height:0}
+.reams button svg {height:69%;width:94%;transition:transform .12s}
+.reams button span {font-size:18px;font-weight:900;line-height:1.45;background:white;padding:0 3px}
+.reams button[aria-pressed=true] svg {outline:2px dashed #111;outline-offset:0;transform:translateY(-4px)}
+.reams button[aria-pressed=true] span {text-decoration:underline;text-underline-offset:3px}
+.shop-controls {margin:0 7px 0 0;border-radius:19px;box-shadow:5px 0 #fff,8px 0 black;display:grid;grid-template-rows:1fr 1.13fr;gap:11px;padding:39px 24px 18px}
+.shop-controls:before {top:17px;bottom:10px}
+.shop-controls h2 {top:4px}
+.options,.run-row {display:grid;gap:12px;min-height:0}
+.options {grid-template-columns:1fr 1fr 1.35fr .85fr}
+.options>div,.readout,.print-now,.cartridges span,.stapler span {border:2px solid;border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px}
+.options button {height:100%;flex:1;white-space:nowrap}
+.options button+button {border-left:2px solid}
+.options button[aria-pressed=true],.print-now {background:black;color:white;border-color:black}
+.quantity button {font-size:24px}
+.options .quantity button {border:0}
+.options button:disabled {opacity:.4}
+.run-row {grid-template-columns:1fr 1.55fr 1.45fr;align-items:center}
+.cartridges {display:flex;gap:2px;align-items:center;height:100%}
+.cartridges span {position:relative;flex:1;height:76%;font-size:18px}
+.cartridges i {position:absolute;bottom:1px;left:0;height:3px;background:currentColor}
+.readout {height:82%;font-size:16px;white-space:nowrap;letter-spacing:-.05em}
+.print-now {height:100%;gap:7px;font-size:22px}
+.print-now svg {width:26px}
+.print-now:disabled {background:#444}
+.shop-output {display:flex;justify-content:space-around;align-items:center;border-block:0;border-radius:0;box-shadow:10px 0 white,13px 0 black}
+.shop-output .slot {width:28%;height:80%;position:relative}
+.slot:before {content:'';position:absolute;inset:13% 9% 62% 10%;background:#111;border-radius:3px}
+.paper-out {position:absolute;inset:0;width:100%;height:100%;animation:deliver .45s steps(7)}
+@keyframes deliver {from{clip-path:inset(0 0 76%)}to{clip-path:inset(0)}}
+.arc {width:44%;height:96%}
+.stapler {width:19%;display:grid;gap:3px}
+.stapler svg {width:100%}
+.stapler span {line-height:1.25}
+.shop-output.strike .stapler span {background:black;color:white;border-color:black}
+.shop-output.strike:active .stapler svg {transform:scaleY(.73);transform-origin:bottom}
+.shop-ink {position:absolute;bottom:95%;left:5%;width:90%;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:19px;border:3px solid;background:white;z-index:5}
+.shop-ink div {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+.shop-ink button {padding:7px;border:2px solid}
+.shop-dismiss {position:absolute;inset:-230% -2% -100%;z-index:4}
+@media(hover:hover){.reams button:hover svg {transform:translateY(-6px)}.print-shop button:not(:disabled):hover {text-decoration:underline}}
+@media(prefers-reduced-motion:reduce){.paper-out{animation:none}}
+
+.portrait .print-shop {grid-template-columns:100%;grid-template-rows:112px 40% 1fr}
+.stage.portrait .shop-top {height:auto;display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr 1fr;gap:0 12px;padding:0 12px;font-size:24px}
+.portrait .shop-top strong {font-size:30px}
+.portrait .shop-top nav {grid-area:1/2/3/3}
+.portrait .shop-top button {width:64px;height:72px;font-size:32px}
+.portrait .shift {position:absolute;left:24px;top:79px;font-size:21px}
+.portrait .sales {text-align:right;font-size:21px}
+.portrait .shop-scene {border-right:none;border-bottom:3px solid}
+.portrait .shop-bubble {left:32%;width:66%;top:2%;font-size:26px;padding:10px 12px;line-height:1.18}
+.portrait .shop-tags {gap:4px;font-size:20px;margin-top:6px}
+.portrait .shop-bubble:before {height:38px}
+.portrait .shop-bubble:after {height:31px}
+.portrait .shop-line {font-size:19px;bottom:11%}
+.portrait .shop-note {font-size:21px}
+.portrait .shop-intro .shop-bubble {top:9.8%;left:34%;width:63%;padding:12px}
+.portrait .choose-day button {width:62px;height:56px;font-size:30px}
+.portrait .choose-day>div {width:190px}
+.portrait .choose-day>div>div:last-child {font-size:18px}
+.portrait .open-shop {font-size:29px}
+.portrait .intro-help {font-size:22px}
+.portrait .shop-machine {grid-template-rows:15% 26% 29% 23% 7%}
+.portrait .shop-machine h2 {font-size:27px}
+.portrait .second-shelf {font-size:23px;line-height:33px}
+.portrait .reams {top:38px}
+.portrait .reams button span {font-size:24px;letter-spacing:-.065em}
+.portrait .options>div,.portrait .cartridges span,.portrait .stapler span {font-size:25px}
+.portrait .quantity button {font-size:32px}
+.portrait .readout {font-size:21px}
+.portrait .print-now {font-size:29px}
+.portrait .shop-ink {font-size:28px}
+.portrait .shop-ink button {height:78px}
+.portrait .shop-controls {gap:9px;padding-top:41px}
+.portrait.short .shop-machine {grid-template-rows:12% 27% 31% 24% 6%}
+.portrait.short .shop-shelf .reams button svg {height:64%}
+.portrait.short .shop-bubble {font-size:24px}
+.portrait.short .shop-intro .shop-bubble {top:11%;padding:7px}
+.portrait.short .shop-line {bottom:10%}
+.portrait.short .shop-intro .open-shop {margin-top:4px}

@@ -2,15 +2,9 @@ import { useEffect, useState } from 'react';
 import { useGame, useGameStore } from './state/store';
 import { useFxSounds, useGameLoop, useKeyboard } from './state/hooks';
 import { LayoutContext, useStageLayout } from './state/layout';
-import { DESKTOP_SCENE, MOBILE_SCENE } from './data/sceneLayouts';
-import { Header } from './components/Header';
-import { CounterPanel } from './components/CounterPanel';
-import { CopierWorkspace, MobileWorkspace } from './components/CopierWorkspace';
+import { ART, PrintShop } from './components/PrintShop';
+import './shop.css';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
-import { Sprite } from './components/Sprite';
-import { ASSETS, ALL_ASSETS } from './data/assets';
-import { drawPaperBackground } from './utils/fallbackArt';
-import { preloadAssets } from './utils/assetLoader';
 import { getBestByDay, getUnlockedDay } from './utils/api';
 import { todayKey } from './utils/rng';
 import { formatWon } from './utils/scoring';
@@ -49,8 +43,8 @@ function HelpModal() {
           <li>설정은 인쇄할 때마다 기본값(흑백·단면·A4·1부)으로 돌아갑니다. 바뀐 것만 조정하세요.</li>
           <li>인쇄 중(스풀링)에도 다음 손님 설정을 미리 준비할 수 있습니다.</li>
           <li>스테이플 주문은 게이지 중앙에 맞춰 배출구를 누르세요. 첫 실수는 무료이며 3회 실패하면 제본 오류입니다.</li>
-          <li>비슷한 함정 양식(구양식·영문·메모)에 주의하세요.</li>
-          <li>주문과 맞게 뽑았는지는 출력이 끝난 뒤 서식 선택 위에 결과 카드로 잠시 나옵니다.</li>
+          <li>선반의 ‘다른 서식’에서 구양식·영문·메모를 볼 수 있습니다.</li>
+          <li>결과는 손님 말풍선에 표시됩니다. 선택한 서식과 부수가 적힌 창을 누르면 설정이 초기화됩니다.</li>
         </ul>
         <button className="btn mt-5 h-10 w-full" onClick={() => setUi({ helpOpen: false })}>
           닫기
@@ -90,24 +84,17 @@ function TitleScreen({ ready }: { ready: boolean }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') start();
+      if (e.key === 'Enter' && !useGameStore.getState().ui.helpOpen && !(e.target instanceof HTMLButtonElement)) start();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
   return (
-    <div className="title-back absolute inset-0 z-40 flex items-center justify-center bg-cream/60">
-      <div className="anim-pop panel start-card flex w-[560px] flex-col items-center px-10 py-8 text-center">
-        <img className="mascot" src="/assets/sprites/customer_intern.png" alt="" />
-        <small>GOOD PRINTER, GREAT PRINTER</small>
-        <h1 className="mt-1 text-[44px] font-black leading-tight">
-          굿프린터,
-          <br />
-          <span style={{ color: 'inherit' }}>그레잇</span>프린터
-        </h1>
-        <p className="mt-3 text-[15px] text-ink-soft">주문대로 인쇄하고, 타이밍에 맞춰 철심을 찍으세요.</p>
-        <div className="mt-5 flex items-center gap-3">
+    <div className="shop-intro absolute inset-0 z-40">
+      <div className="shop-bubble">
+        <h1>오늘도 잘 부탁해요! ♡</h1>
+        <div className="choose-day">
           <button className="btn h-10 w-10 text-[18px]" onClick={() => setDay((d) => Math.max(1, d - 1))} disabled={day <= 1}>
             ‹
           </button>
@@ -119,7 +106,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
             ›
           </button>
         </div>
-        <button className="btn btn-primary mt-5 h-14 w-[260px] text-[20px]" onClick={start} disabled={!ready}>
+        <button className="open-shop" onClick={start} disabled={!ready}>
           {ready ? (
             <>
               영업 시작 <span className="hint-key text-[12px] text-white/80">Enter</span>
@@ -128,7 +115,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
             '불러오는 중…'
           )}
         </button>
-        <div className="mt-4 flex items-center gap-3 text-[12px] text-ink-soft">
+        <div className="intro-help">
           <span>{dateKey}</span>·
           <button className="underline" onClick={() => setUi({ helpOpen: true })}>
             게임 방법
@@ -150,8 +137,10 @@ export function App() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // 인물은 도트 에셋만 쓰므로, 이미지가 준비된 뒤에 영업을 시작할 수 있게 함
-    preloadAssets(ALL_ASSETS).then(() => setReady(true));
+    const art = new Image();
+    art.onload = () => setReady(true);
+    art.onerror = () => setReady(true);
+    art.src = ART;
   }, []);
 
   return (
@@ -162,24 +151,7 @@ export function App() {
           className={`stage absolute left-0 top-0 overflow-clip bg-paper ${mobile ? 'portrait' : 'wide'} ${stage.height < 1460 ? 'short' : ''}`}
           style={{ width: stage.width, height: stage.height, transform: `scale(${stage.scale})`, transformOrigin: 'top left', flex: 'none' }}
         >
-          <div className="absolute inset-0">
-            <Sprite src={ASSETS.background} width={stage.width} height={stage.height} draw={drawPaperBackground} drawKey={`${stage.width}x${stage.height}`} fit="cover" alt="" />
-          </div>
-          {mobile ? (
-            <div className="relative flex h-full flex-col">
-              <Header />
-              <CounterPanel layout={MOBILE_SCENE} />
-              <MobileWorkspace />
-            </div>
-          ) : (
-            <div className="relative flex h-full flex-col">
-              <Header />
-              <main className="flex h-[670px] gap-[16px] pb-[14px] pl-[12px] pt-[10px]">
-                <CounterPanel layout={DESKTOP_SCENE} />
-                <CopierWorkspace />
-              </main>
-            </div>
-          )}
+          <div className="shop-host" inert={phase==='TITLE'||phase==='DAY_END'}><PrintShop/></div>
           {phase === 'TITLE' && <TitleScreen ready={ready} />}
           {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
           <PauseOverlay />
