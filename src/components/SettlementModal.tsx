@@ -53,7 +53,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-night/55">
-      <div className={`anim-pop panel flex gap-5 p-6 ${mobile ? 'w-[660px] flex-col' : 'w-[760px]'}`}>
+      <div className={`anim-pop panel shift-report flex gap-5 p-6 ${mobile ? 'w-[660px] flex-col' : 'w-[760px]'}`}>
         <div className="flex-1">
           <div className="text-[13px] font-bold text-ink-soft">{r.dateKey} 제본실 업무 마감</div>
           <div className="mt-1 flex items-center gap-3">

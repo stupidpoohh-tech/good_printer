@@ -3,6 +3,8 @@ import { createInitialState, gameReducer, type GameAction, type GameState } from
 
 interface UiState {
   muted: boolean;
+  volume: number;
+  settingsOpen: boolean;
   helpOpen: boolean;
   /** 장비 구매 창 */
   shopOpen: boolean;
@@ -19,13 +21,26 @@ interface Store {
   setUi: (patch: Partial<UiState>) => void;
 }
 
+function audioPrefs() {
+  try {
+    const prefs = JSON.parse(localStorage.getItem('gp.audio') || '{}');
+    return { volume: Number.isFinite(prefs.volume) ? Math.max(0, Math.min(100, prefs.volume)) : 70, muted: prefs.muted !== false };
+  } catch { return { muted: true, volume: 70 }; }
+}
+
 export const useGameStore = create<Store>((set) => ({
   game: createInitialState(),
-  // 사운드는 항상 음소거 상태로 시작합니다.
-  ui: { muted: true, helpOpen: false, shopOpen: false, introOpen: false, notebookOpen: false },
+  ui: { ...audioPrefs(), settingsOpen: false, helpOpen: false, shopOpen: false, introOpen: false, notebookOpen: false },
   dispatch: (action) => set((st) => ({ game: gameReducer(st.game, action) })),
   setUi: (patch) => set((st) => ({ ui: { ...st.ui, ...patch } })),
 }));
+
+useGameStore.subscribe(({ ui }, prev) => {
+  const { volume, muted } = ui;
+  if (volume !== prev.ui.volume || muted !== prev.ui.muted) {
+    try { localStorage.setItem('gp.audio', JSON.stringify({ volume, muted })); } catch { /* private browsing */ }
+  }
+});
 
 export const useGame = <T,>(selector: (g: GameState) => T) => useGameStore((st) => selector(st.game));
 export const useDispatch = () => useGameStore((st) => st.dispatch);

@@ -155,7 +155,7 @@ export function OrderTag({ id, tint, className = '' }: { id: number; tint?: numb
  */
 export function DocStack({ order, job, stapled = false }: { order: Order; job?: PrintSettings; stapled?: boolean }) {
   const copies = job?.copies ?? order.copies;
-  const layers = Math.min(4, 1 + Math.floor((copies - 1) / 3));
+  const layers = Math.min(4, 1 + Math.ceil((copies - 1) / 5));
   return (
     <span className="doc-stack" style={{ '--tint': tintHex(order.tint) } as React.CSSProperties}>
       <svg aria-hidden="true" viewBox="0 0 44 54" shapeRendering="crispEdges">
@@ -338,7 +338,7 @@ function HeldOriginal({ id }: { id: number }) {
   return (
     <div className={'in-hand' + (lifted ? ' lifted' : '')} {...bind}>
       <Sheet lines={5} />
-      <b>#{id} 원본 들고 있음</b>
+      <b>#{id} 원본</b>
     </div>
   );
 }
@@ -389,7 +389,7 @@ function Counter() {
               {tag}
             </span>
           ))}
-          <em>♡</em>
+          
         </div>
       </>
     );
@@ -417,9 +417,8 @@ function Counter() {
         </div>
         {!title && (
           <>
-            <div className="desk" aria-hidden="true">
-              <span>접수</span><span>수령</span>
-            </div>
+            <div className="desk" aria-hidden="true" />
+            <WallClock />
             <SupplyShelf />
             {handoff && !handoff.result.walkout && <div className="thank-you" role="status">#{handoff.order.id} {handoff.line}</div>}
             {handoff && <RewardPop key={'pay-'+handoff.order.id} handoff={handoff}/>}
@@ -460,7 +459,7 @@ function Counter() {
               return <div key={o.id} className="desk-place" style={{left:(66.5+13*o.bay!)+'%'}} data-drop={here?undefined:'bay-'+o.id}>
                 {here?<DraggableDoc doc={item} selected={selected===o.id}
                   onTap={()=>choose(chosen===o.id?null:o.id)}/>:
-                  <span>{!item?'인쇄 중':item.at==='stapler'?'스테이플러':'배출구'}</span>}
+                  selected===o.id && <span className="place-guide" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>#{o.id} 놓기</span>}
               </div>;
             })}
             {order?.original==='customer' && <OriginalOffer key={'orig-'+order.id} id={order.id}/>}
@@ -915,6 +914,13 @@ function Output() {
         }}
       >
         <BindingFeedback />
+        {!on && !onStapler && <div className="binding-mat" aria-hidden="true">
+          <svg viewBox="0 0 92 52" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <path d="M9 40L22 6H56L43 40Z M43 46H5L6 42M26 15H46M24 21H44M22 27H37"/>
+            <path d="M62 26H85M77 18L85 26L77 34"/>
+          </svg>
+          서류를 놓고 제본
+        </div>}
         <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
           <g textAnchor="middle" fontSize="22" fontWeight="900" stroke="white" strokeWidth="5" paintOrder="stroke">
             <text x="43" y="48" fill="#0a8fd0">GOOD</text>
@@ -940,7 +946,7 @@ function Output() {
               <path d="M15 32V47H23V35" fill="#111" />
             </g>
           </svg>
-          <span>{!pins ? '심 보충!' : on ? '지금 콕!' : onStapler ? '완료' : finisher ? 'AUTO' : '놓는 곳'}</span>
+          <span>{!pins ? '심 보충!' : on ? '지금 콕!' : onStapler ? '완료' : finisher ? 'AUTO' : '스테이플러'}</span>
         </div>
       </button>
       {onStapler && <DraggableDoc doc={onStapler} className="on-stapler" onTap={() => on && hit()} />}
@@ -991,6 +997,17 @@ function SupplyItem({ payload, count, label, children }: { payload: { kind: 'ton
 }
 
 /** One shelf cell per supply type, including the next delivery. */
+function WallClock() {
+  const time = useGame(g => formatClock(g.clock, g.dayLength));
+  const [hour, minute] = time.split(':').map(Number);
+  return <svg className="wall-clock" viewBox="0 0 60 60" aria-hidden="true" stroke="#222" strokeWidth="3" fill="white">
+    <path d="M19 3H41V6H48V11H53V18H57V42H53V49H48V54H41V57H19V54H12V49H7V42H3V18H7V11H12V6H19Z"/>
+    <path d="M30 7v5M30 48v5M7 30h5M48 30h5"/>
+    <path d="M30 32V17" strokeWidth="4" transform={'rotate('+(hour*30+minute/2)+' 30 30)'}/>
+    <path d="M30 32V10" transform={'rotate('+minute*6+' 30 30)'}/>
+  </svg>;
+}
+
 function SupplyShelf(){
   const stock=useGame(g=>g.tonerStock);
   const paper=useGame(g=>g.paperStock);
@@ -1001,8 +1018,21 @@ function SupplyShelf(){
     ...PAPERS.map(paper=>({kind:'paper' as const,paper}))
   ];
   return <section className="supply-rack" aria-label="인턴 옆 소모품 선반">
-    <Art className="rack-machine" box="646 400 294 152"/>
-    <div className="rack-bins">
+    <svg className="wall-door" viewBox="0 0 150 150" fill="white" stroke="#343434" strokeWidth="3" aria-hidden="true">
+      <path d="M8 150V15H138V150M16 150V23H130V150"/>
+      <path d="M29 37H117V109H29Z"/>
+      <path d="M41 75L65 51M45 87L58 74" stroke="#ddd" />
+      <path d="M107 125h14v8h-14z" fill="#111"/>
+    </svg>
+    <svg className="rack-frame" aria-hidden="true" viewBox="0 0 160 124" preserveAspectRatio="none" stroke="#151515" strokeWidth="3" fill="white">
+      <path d="M6 115V16L19 5H155V105L143 115Z" fill="#f8f7f1"/>
+      <path d="M19 5V105H155M19 105L6 115M143 16V115"/>
+      <path d="M4 16L18 4H157L143 16ZM4 16H143V22H4ZM143 16L157 4V10L143 22Z"/>
+      <path d="M4 62L18 52H157L143 62ZM4 62H143V68H4ZM143 62L157 52V58L143 68Z"/>
+      <path d="M4 111L18 101H157L143 111ZM4 111H143V117H4ZM143 111L157 101V107L143 117Z"/>
+      <path d="M10 117v6m126-6v6" strokeWidth="6"/>
+    </svg>
+    <div className="rack-bins" role="group">
       {cells.map(payload=>{
         const key=payload.kind==='paper'?payload.paper:payload.ch;
         const count=payload.kind==='paper'?paper[payload.paper]:stock[payload.ch];
@@ -1010,13 +1040,19 @@ function SupplyShelf(){
         const name=payload.kind==='paper'?paperName(payload.paper)+' 용지':payload.ch.toUpperCase()+' 토너';
         const label=name+' '+count+(payload.kind==='paper'?'묶음 · 급지대로 끌기':'통 · 같은 색 칸으로 끌기');
         const icon=payload.kind==='paper'?<><Ream paper={payload.paper}/><small className="ream-name">{paperName(payload.paper)}</small></>:<TonerBox ch={payload.ch}/>;
-        return <div key={key} className="rack-bin">
+        return <div key={key} className={'rack-bin '+payload.kind}>
           {count>0 ? <SupplyItem payload={payload} count={count} label={label}>{icon}</SupplyItem>
             : eta!==undefined ? <span className="supply coming">{icon}</span> : null}
           {eta!==undefined && <small className="eta" aria-label={name+' 배송 중'}>{Math.ceil(eta)}초</small>}
         </div>
       })}
-      <button className="rack-order" aria-expanded={open} aria-label="선반에서 소모품 주문" onClick={()=>setSupplyMenu(!open)}>+ 주문</button>
+      <button className="rack-order" aria-expanded={open} aria-label="선반에서 소모품 주문" onClick={()=>setSupplyMenu(!open)} title="소모품 주문">
+        <svg viewBox="0 0 62 42" aria-hidden="true" fill="white" stroke="#111" strokeWidth="3" strokeLinejoin="round">
+          <path d="M6 36L13 13H49L56 36V40H6Z"/>
+          <path d="M4 17V9L10 4H51L58 9V17H44L41 12H20L18 17Z" fill="#111"/>
+          <path d="M20 23h5m3 0h5m3 0h5M19 29h6m3 0h5m3 0h6"/>
+        </svg><b>발주</b>
+      </button>
     </div>
   </section>;
 }

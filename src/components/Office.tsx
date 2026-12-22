@@ -28,6 +28,11 @@ export function Intro({ onDone }: { onDone: () => void }) {
     return () => window.clearTimeout(t);
   }, [typing, shown]);
 
+  useEffect(() => {
+    if (typing || line !== 0) return;
+    const timer = window.setTimeout(() => { setLine(1); setShown(0); }, 950);
+    return () => clearTimeout(timer);
+  }, [line, typing]);
   const finish = () => {
     markIntroSeen();
     onDone();
@@ -41,6 +46,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         next();
@@ -78,7 +84,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
           {text.slice(0, shown)}
           {typing && <span className="caret">▌</span>}
         </p>
-        {!typing && <span className="next-mark">{last ? '출근하기 ▶' : '▼'}</span>}
+        {!typing && <span className="next-mark">{last ? '제본실로 ▶' : '▼'}</span>}
       </div>
       <button
         className="intro-skip"

@@ -13,7 +13,7 @@ export function useGameLoop() {
       const dt = (now - last) / 1000;
       last = now;
       const store = useGameStore.getState();
-      if (!store.ui.helpOpen && !store.ui.notebookOpen) store.dispatch({ type: 'TICK', dt });
+      if (!store.ui.settingsOpen && !store.ui.helpOpen && !store.ui.notebookOpen) store.dispatch({ type: 'TICK', dt });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -33,6 +33,8 @@ export function useGameLoop() {
 export function useFxSounds() {
   const lastId = useRef(0);
   const muted = useGameStore((s) => s.ui.muted);
+  const volume = useGameStore(s => s.ui.volume);
+  useEffect(() => sound.setVolume(volume), [volume]);
   useEffect(() => {
     sound.setMuted(muted);
   }, [muted]);
@@ -72,6 +74,7 @@ export function useNotebookSync() {
 export function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (useGameStore.getState().ui.settingsOpen) return;
       if (e.target instanceof HTMLInputElement) return;
       const { dispatch, game, ui, setUi } = useGameStore.getState();
       if (ui.shopOpen || ui.introOpen || ui.notebookOpen) {

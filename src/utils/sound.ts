@@ -5,6 +5,12 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   muted = true;
+  private volume = 70;
+
+  setVolume(value: number) {
+    this.volume = value;
+    if (this.master) this.master.gain.value = this.muted ? 0 : value / 200;
+  }
 
   private ensure(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -13,7 +19,7 @@ class SoundEngine {
       if (!Ctor) return null;
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.35;
+      this.master.gain.value = this.volume / 200;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -22,6 +28,7 @@ class SoundEngine {
 
   setMuted(m: boolean) {
     this.muted = m;
+    this.setVolume(this.volume);
     if (!m) this.ensure(); // 사용자 제스처 안에서 컨텍스트 생성
   }
 

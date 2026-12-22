@@ -7,6 +7,8 @@ import { Intro, Workshop } from './components/Office';
 import { careerOf } from './state/gameMachine';
 import { introSeen, loadCareer, saveCareer } from './utils/career';
 import './shop.css';
+import './room.css';
+import { Settings } from './components/Settings';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { getBestByDay, getUnlockedDay } from './utils/api';
 import { todayKey } from './utils/rng';
@@ -81,6 +83,7 @@ function PauseOverlay() {
         <button className="btn h-10 w-full" onClick={() => setUi({ notebookOpen: true })}>
           사내 인물수첩
         </button>
+        <button className="btn h-10 w-full" onClick={() => setUi({ settingsOpen: true })}>설정</button>
         <button className="btn h-10 w-full" onClick={() => dispatch({ type: 'QUIT_TO_TITLE' })}>
           타이틀로
         </button>
@@ -93,6 +96,10 @@ function TitleScreen({ ready }: { ready: boolean }) {
   const dispatch = useGameStore((s) => s.dispatch);
   const setUi = useGameStore((s) => s.setUi);
   const ui = useGameStore((s) => s.ui);
+  const [firstVisit, setFirstVisit] = useState(() => !introSeen());
+  useEffect(() => {
+    if (firstVisit) setUi({ introOpen: true });
+  }, [firstVisit, setUi]);
   const [unlocked] = useState(getUnlockedDay);
   const [best] = useState(getBestByDay);
   const [day, setDay] = useState(unlocked);
@@ -101,8 +108,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
   const begin = () => dispatch({ type: 'START_DAY', day, dateKey, career: loadCareer(), visits: visitCounts() });
   const start = () => {
     if (!ready) return;
-    if (!introSeen()) setUi({ introOpen: true });
-    else begin();
+    begin();
   };
   useEffect(() => {
     if (!ui.shopOpen) setWallet(loadCareer().wallet);
@@ -111,7 +117,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const u = useGameStore.getState().ui;
-      if (e.key === 'Enter' && useGameStore.getState().game.phase === 'TITLE' && !u.helpOpen && !u.shopOpen && !u.introOpen && !u.notebookOpen && !(e.target instanceof HTMLButtonElement)) start();
+      if (e.key === 'Enter' && useGameStore.getState().game.phase === 'TITLE' && !u.settingsOpen && !u.helpOpen && !u.shopOpen && !u.introOpen && !u.notebookOpen && !(e.target instanceof HTMLButtonElement)) start();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -119,7 +125,9 @@ function TitleScreen({ ready }: { ready: boolean }) {
 
   return (
     <div className="shop-intro absolute inset-0 z-40">
-      <div className="shop-bubble">
+      {firstVisit || ui.introOpen ? (
+        <Intro onDone={() => { setFirstVisit(false); setUi({ introOpen: false }); }} />
+      ) : <div className="shop-bubble">
         <h1>스!프린트</h1>
         <div className="role-line">달려라! 제본실 인턴!</div>
         <div className="choose-day">
@@ -144,31 +152,12 @@ function TitleScreen({ ready }: { ready: boolean }) {
           )}
         </button>
         <div className="intro-help">
-          <button className="underline" onClick={() => setUi({ shopOpen: true })}>
-            장비 구매 · {formatWon(wallet)}
-          </button>
-          ·
-          <button className="underline" onClick={() => setUi({ introOpen: true })}>
-            인트로
-          </button>
-          ·
-          <button className="underline" onClick={() => setUi({ helpOpen: true })}>
-            게임 방법
-          </button>
-          ·
-          <button className="underline" onClick={() => setUi({ notebookOpen: true })}>
-            사내 인물수첩
-          </button>
+          <button onClick={() => setUi({ shopOpen: true })}>장비 구매 · {formatWon(wallet)}</button>
+          <button onClick={() => setUi({ notebookOpen: true })}>사내 인물수첩</button>
+          <button onClick={() => setUi({ helpOpen: true })}>게임 방법</button>
+          <button onClick={() => setUi({ settingsOpen: true })}>설정</button>
         </div>
-      </div>
-      {ui.introOpen && (
-        <Intro
-          onDone={() => {
-            setUi({ introOpen: false });
-            begin();
-          }}
-        />
-      )}
+      </div>}
     </div>
   );
 }
@@ -221,6 +210,7 @@ export function App() {
           <NotebookModal />
           <HelpModal />
           <Workshop />
+          <Settings />
         </div>
         </div>
       </div>

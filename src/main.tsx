@@ -9,7 +9,8 @@ for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.add
 document.addEventListener(
   'touchmove',
   (e) => {
-    if (e.touches.length > 1 || !(e.target instanceof HTMLInputElement)) e.preventDefault();
+    const canScroll = e.target instanceof Element && e.target.closest('input,.nb-page,.shop-ink');
+    if (e.touches.length > 1 || !canScroll) e.preventDefault();
   },
   { passive: false },
 );
