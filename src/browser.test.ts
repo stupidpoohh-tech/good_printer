@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { createServer } from 'vite';
 import { it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync } from 'node:fs';
@@ -7,7 +8,9 @@ import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 
 // Isolated tab on a clean CI runner. No account, user storage or score submissions.
-it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))('production print-room interaction smoke test', async () => {
+it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))('first visit, audio, notebook and local reset in a fresh profile', async () => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
+  await server.listen();
   const chrome = spawn('/usr/bin/google-chrome',['--headless=new','--disable-dev-shm-usage','--no-first-run','--remote-debugging-pipe','--user-data-dir='+mkdtempSync(join(tmpdir(),'printroom-'))],{stdio:['ignore','ignore','ignore','pipe','pipe']});
   let id=0, buf='', sessionId:string|undefined;
   const callbacks=new Map<number,(v:any)=>void>();
@@ -26,30 +29,21 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
   });
   const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
   const read=async(expression:string)=>(await send('Runtime.evaluate',{expression,returnByValue:true})).result?.value;
-  const capture=async(label:string)=>{
-    const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:57});
-    if(data) for(let i=0;i<data.length;i+=5000) console.log('SHOT'+label+' '+data.slice(i,i+5000));
-  };
   try{
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});
     sessionId=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
     const size=async(width:number,height:number)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await size(1280,720);
-    await send('Page.navigate',{url:'https://good-printer.pages.dev/'});
+    await send('Page.navigate',{url:server.resolvedUrls!.local[0]});
     for(let i=0;i<30 && !(await read("!!document.querySelector('.intro-skip,.open-shop')"));i++)await wait(250);
-    console.log('UIQA',await read("document.title+' '+document.body.innerText.slice(0,120)"));
-    console.log('UIQA styles',await read("JSON.stringify(Array.from(document.styleSheets,s=>[s.href,s.cssRules.length]))"),await read("JSON.stringify(performance.getEntriesByType('resource').filter(e=>e.name.includes('.css')).map(e=>[e.name,e.responseStatus,e.decodedBodySize]))"));
     if(!(await read("!!document.querySelector('.intro-skip')"))) throw Error("Intro did not load");
     await wait(1400);
-    console.log('UIQA FONT', await read("JSON.stringify([...document.fonts].map(f=>[f.family,f.status]))"));
-    await capture('Intro');
     const click=async(sel:string)=>{await read("document.querySelector("+JSON.stringify(sel)+")?.click()");await wait(300)};
     await click('.intro-skip');
-    await capture('Home');
-    await size(375,667);await wait(350);await capture('Small');
+    await size(375,667);await wait(350);
+    expect(await read("document.querySelector('.shop-intro h1').offsetHeight")).toBeGreaterThan(48);
     await size(1280,720);await wait(350);
     await click('.intro-help button:last-child');
-    await capture("Prefs");
     await click('.fader button');
     expect(await read("document.querySelector('.prefs output')?.textContent")).toContain('70%');
     await click('.pref-line');
@@ -58,23 +52,28 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await click('.prefs footer button:first-child');
     await click('.prefs header button');
     await click('.open-shop');
-    await wait(4250);
-    await capture('Desk');
+    await wait(900);
     expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('grid');
     expect(await read("!!document.querySelector('.wall-clock')")).toBe(true);
     await size(375,667);
     await wait(500);
-    await capture('Phone');
     await click('.notebook-btn');
-    await capture('Book');
+    expect(await read("!!document.querySelector('.nb-page')")).toBe(true);
     await click('.nb-close');
     await click('[aria-label="일시정지"]');
     await click('.panel button:nth-of-type(3)');
-    await capture('Paused');
+    expect(await read("!!document.querySelector('.prefs')")).toBe(true);
     await send('Page.reload');
     await wait(1800);
     expect(await read("!!document.querySelector('.open-shop')")).toBe(true);
     expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('flex');
-    console.log('UIQA completed');
-  } finally { chrome.kill(); }
+    await click('.intro-help button:last-child');
+    await click('.danger');
+    await click('.erase');
+    for(let i=0;i<25 && !(await read("!!document.querySelector('.intro-skip')"));i++) await wait(200);
+    expect(await read("!!document.querySelector('.intro-skip')")).toBe(true);
+  } finally {
+    chrome.kill();
+    await server.close();
+  }
 },65000);

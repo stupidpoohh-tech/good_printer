@@ -149,7 +149,7 @@
 .stage.portrait:has(.shop-intro) .print-shop{align-items:end}
 .stage.portrait:has(.shop-intro) .shop-scene{width:100%;margin-bottom:3%}
 .stage.portrait .shop-intro .shop-bubble{left:10%;width:80%;top:26%;padding:30px 28px 20px}
-.stage.portrait .shop-intro h1{display:block;font-size:68px}
+.stage.portrait .shop-intro .shop-bubble h1{display:block;font-size:68px}
 .stage.portrait .shop-intro .role-line{font-size:33px}
 .stage.portrait .shop-intro .choose-day button{width:60px;height:60px;font-size:32px}
 .stage.portrait .shop-intro .choose-day>div>div{font-size:22px}
