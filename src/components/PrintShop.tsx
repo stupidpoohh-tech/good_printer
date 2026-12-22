@@ -317,7 +317,7 @@ function Counter() {
     <section aria-label="제본실 카운터" className={'shop-scene ' + (title ? '' : 'open-counter')}>
       <div className="counter-stage">
         <div className="shop-picture">
-          {!title && <Art className="back-copier" box="620 400 320 164" />}
+          {!title && <Art className="back-copier" box="646 400 294 164" />}
           <svg className="office-clerk" viewBox="16 96 928 823" preserveAspectRatio="none" aria-hidden="true">
             <image href={ART} width="1671" height="941" />
             {/* Keep the clerk silhouette where the sample speech crossed its ear. */}
@@ -345,7 +345,7 @@ function Counter() {
                 const receipt=o.bay!==undefined;
                 const done=ready.some(r=>r.order.id===id);
                 const exiting=leaving===o;
-                const center=exiting && !receipt?7:receipt?66.5+13*o.bay!:queueIndex>=0?34-9.5*queueIndex:50;
+                const center = exiting && !receipt ? 7 : o.bay !== undefined ? 66.5 + 13*o.bay : queueIndex >= 0 ? 34 - 9.5*queueIndex : 50;
                 const owner=glass===id && printing?.id!==id;
                 const highlight=selected===id || (owner && lifted==='glass'+id);
                 const role=exiting?'퇴장':receipt?'수령':queueIndex>=0?'대기':'접수';
