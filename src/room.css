@@ -134,3 +134,53 @@
 .stage .rack-bin:nth-child(odd){border:0}
 .stage .rack-bin .supply{min-width:0;min-height:0}
 .stage .desk-place .doc-item:not(.lifted) .doc-stack{animation:none}
+
+/* Before clock-in the controls are packed away. Leave the illustration unobscured. */
+.stage:has(.shop-intro) .print-shop{display:flex;align-items:center;position:relative;border:0;border-radius:0}
+.stage:has(.shop-intro) .shop-host{inset:18px;border:4px solid #111}
+.stage:has(.shop-intro) :is(.shop-top,.shop-machine){display:none}
+.stage:has(.shop-intro) .shop-scene{width:57%;height:auto;aspect-ratio:928/823;border:0}
+.stage:has(.shop-intro) .shop-scene .shop-picture{top:0;height:100%}
+.stage .shop-intro .shop-bubble{left:61%;width:34%;top:50%;transform:translateY(-50%);padding:30px 24px 20px}
+.stage .shop-intro h1{font-size:57px}
+.stage .shop-intro .role-line{font-size:24px;margin:4px 0 16px}
+.stage .intro-help{font-size:17px}
+.stage .intro-help button{padding:10px 0}
+.stage.portrait:has(.shop-intro) .print-shop{align-items:end}
+.stage.portrait:has(.shop-intro) .shop-scene{width:100%;margin-bottom:3%}
+.stage.portrait .shop-intro .shop-bubble{left:10%;width:80%;top:26%;padding:30px 28px 20px}
+.stage.portrait .shop-intro h1{font-size:70px}
+.stage.portrait .shop-intro .role-line{font-size:33px}
+.stage.portrait .shop-intro .choose-day button{width:60px;height:60px;font-size:32px}
+.stage.portrait .shop-intro .choose-day>div>div{font-size:22px}
+.stage.portrait .shop-intro .intro-help{font-size:25px}
+.stage.portrait .open-shop{font-size:36px}
+.stage.portrait.short .wall-clock{left:44%;width:9cqh;top:2%}
+.stage.portrait .notebook{width:87%;margin-right:4%}
+.stage.portrait .nb-page{padding-bottom:45px}
+.stage .shop-top:has(.shift-result)~.shop-scene{isolation:isolate}
+.stage:has(.meet-toast) .shop-top strong{visibility:hidden}
+.stage .meet-toast{animation-duration:2.4s}
+.stage .wall-door{top:0;height:49%;width:80%;left:7%}
+.stage .rack-order{bottom:103%}
+.stage .rack-order svg{background:white}
+.stage .rack-frame{bottom:-1%}
+.stage .open-counter .shop-picture .office-clerk{clip-path:inset(0 46% 0 24%)}
+.stage .shop-intro .intro{z-index:55}
+.stage .shop-top .shift{font-variant-numeric:tabular-nums}
+
+.stage,.stage .intro{font-family:'Freesentation','Pretendard','Malgun Gothic','Apple SD Gothic Neo',GPBitmap,sans-serif}
+.stage .shop-intro h1,.stage .intro-door span,.stage .prefs h2,.stage .nb-list h2,.stage .shift-report h2,.stage .workshop h2{font-family:GPBitmap,sans-serif;letter-spacing:-.05em}
+.stage .shop-intro h1{line-height:1.35}
+.stage .shop-intro .role-line{font-size:22px}
+.stage .shop-intro .intro-help{letter-spacing:-.07em;font-size:16px}
+.stage.portrait .shop-intro .intro-help{font-size:22px}
+.stage.portrait .shop-intro .role-line{font-size:29px}
+.stage .staple-zone .stapler span{font-size:15px;letter-spacing:-.08em}
+.stage .shop-top strong{font-size:23px}
+.stage.portrait .shop-top strong{font-size:21px}
+.stage .rack-order b{font-size:14px}
+.stage .open-counter .counter-stage .shop-bubble{letter-spacing:-.065em}
+.stage .slips button>strong{letter-spacing:-.085em}
+.stage .slips button>small{letter-spacing:-.075em}
+.stage .prefs h2{font-size:1.32em}

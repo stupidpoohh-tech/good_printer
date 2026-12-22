@@ -41,12 +41,18 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     console.log('UIQA styles',await read("JSON.stringify(Array.from(document.styleSheets,s=>[s.href,s.cssRules.length]))"),await read("JSON.stringify(performance.getEntriesByType('resource').filter(e=>e.name.includes('.css')).map(e=>[e.name,e.responseStatus,e.decodedBodySize]))"));
     if(!(await read("!!document.querySelector('.intro-skip')"))) throw Error("Intro did not load");
     await wait(1400);
+    console.log('UIQA FONT', await read("JSON.stringify([...document.fonts].map(f=>[f.family,f.status]))"));
     await capture('Intro');
     const click=async(sel:string)=>{await read("document.querySelector("+JSON.stringify(sel)+")?.click()");await wait(300)};
     await click('.intro-skip');
     await capture('Home');
+    await size(375,667);await wait(350);await capture('Small');
+    await size(1280,720);await wait(350);
     await click('.intro-help button:last-child');
     await capture("Prefs");
+    await click('.fader button');
+    expect(await read("document.querySelector('.prefs output')?.textContent")).toContain('70%');
+    await click('.pref-line');
     expect(await read("!!document.querySelector('.prefs')")).toBe(true);
     await click('.danger');
     await click('.prefs footer button:first-child');
@@ -60,6 +66,13 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await capture('Phone');
     await click('.notebook-btn');
     await capture('Book');
+    await click('.nb-close');
+    await click('[aria-label="일시정지"]');
+    await click('.panel button:nth-of-type(3)');
+    await capture('Paused');
+    await send('Page.reload');
+    await wait(1800);
+    expect(await read("!!document.querySelector('.open-shop')")).toBe(true);
     expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('grid');
     console.log('UIQA completed');
   } finally { chrome.kill(); }
