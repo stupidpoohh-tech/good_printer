@@ -33,10 +33,10 @@ export function Header() {
             <div className="h-full bg-ink" style={{ width: `${progress * 100}%` }} />
           </div>
           <button className={`btn h-[42px] w-[48px] text-[20px] ${muted ? '' : 'btn-on'}`} onClick={() => setUi({ muted: !muted })} aria-label={muted ? '사운드 켜기' : '음소거'}>
-            {muted ? '🔇' : '🔊'}
+            {muted ? '×' : '♪'}
           </button>
           <button className={`btn h-[42px] w-[48px] text-[18px] ${paused ? 'btn-on' : ''}`} onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })} aria-label="일시정지">
-            {paused ? '▶' : '⏸'}
+            {paused ? '▶' : 'Ⅱ'}
           </button>
           <button className="btn h-[42px] w-[42px] text-[18px]" onClick={() => setUi({ helpOpen: true })} aria-label="도움말">
             ?
@@ -84,10 +84,10 @@ export function Header() {
 
       <div className="ml-auto flex items-center gap-2">
         <button className={`btn h-9 px-3 text-[14px] ${muted ? '' : 'btn-on'}`} onClick={() => setUi({ muted: !muted })} title="음소거 토글 (M)">
-          {muted ? '🔇 음소거' : '🔊 사운드'}
+          {muted ? '× 음소거' : '♪ 사운드'}
         </button>
         <button className={`btn h-9 px-3 text-[14px] ${paused ? 'btn-on' : ''}`} onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })} title="일시정지 (P / Esc)">
-          {paused ? '▶ 계속' : '⏸ 일시정지'}
+          {paused ? '▶ 계속' : 'Ⅱ 일시정지'}
         </button>
         <button className="btn h-9 w-9 text-[16px]" onClick={() => setUi({ helpOpen: true })} title="단축키 도움말 (?)">
           ?

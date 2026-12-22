@@ -97,14 +97,14 @@ function TitleScreen({ ready }: { ready: boolean }) {
   });
 
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-cream/60">
+    <div className="title-back absolute inset-0 z-40 flex items-center justify-center bg-cream/60">
       <div className="anim-pop panel start-card flex w-[560px] flex-col items-center px-10 py-8 text-center">
         <img className="mascot" src="/assets/sprites/customer_intern.png" alt="" />
-        <small>GOOD PRINTER CLUB</small>
+        <small>GOOD PRINTER, GREAT PRINTER</small>
         <h1 className="mt-1 text-[44px] font-black leading-tight">
           굿프린터,
           <br />
-          <span style={{ color: 'var(--color-blue)' }}>그레잇</span>프린터
+          <span style={{ color: 'inherit' }}>그레잇</span>프린터
         </h1>
         <p className="mt-3 text-[15px] text-ink-soft">주문대로 인쇄하고, 타이밍에 맞춰 철심을 찍으세요.</p>
         <div className="mt-5 flex items-center gap-3">

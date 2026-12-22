@@ -3,10 +3,8 @@ import { useGame, useGameStore } from '../state/store';
 import { MAX_COPIES, type ResultView } from '../state/gameMachine';
 import { FORMS, getForm } from '../data/forms';
 import { TONER_REFILL_COST, buildMatchRows, formatWon, lackingToner, pagesOf, tonerUsage } from '../utils/scoring';
-import { MiniDoc } from './MiniDoc';
 import { StapleGauge } from './StapleGauge';
 import { Sprite } from './Sprite';
-import { useAsset } from '../utils/assetLoader';
 import { drawSheet } from '../utils/fallbackArt';
 import { ASSETS } from '../data/assets';
 import type { Paper, TonerChannel } from '../types';
@@ -123,11 +121,31 @@ function SettingsStrip() {
   );
 }
 
+// All marks share a 24 x 30 pixel grid. Folded corners, seals and ruling
+// remain distinct even in portrait mode.
+function PaperIcon({index}: {index:number}) {
+  const marks = [
+    <path d="M6 5h6v2H6zM6 10h13v6H6z M7 11v4h3v-4z M11 11v4h3v-4z M15 11v4h3v-4z M6 18h13v1H6zM6 21h9v1H6z" fillRule="evenodd"/>,
+    <path d="M6 5h5v2H6zM14 10h5v5h-5zM15 11v3h3v-3zM6 11h6v1H6zM6 14h5v1H6zM6 18h13v1H6zM6 21h7v1H6z" fillRule="evenodd"/>,
+    <path d="M6 5h7v2H6zM6 10h13v12H6zM7 13v2h6v-2zM14 13v2h4v-2zM7 16v2h6v-2zM14 16v2h4v-2zM7 19v2h6v-2zM14 19v2h4v-2z" fillRule="evenodd"/>,
+    <path d="M6 5h7v2H6zM6 10h13v1H6zM6 13h13v1H6zM6 16h13v1H6zM6 19h13v1H6zM6 10h1v10H6zM18 10h1v10h-1zM10 10h1v10h-1zM14 10h1v10h-1zM6 22h5v1H6z"/>,
+    <path d="M7 6h6v2H7zM6 11h13v1H6zM6 14h10v1H6zM6 17h5v1H6zM14 17h4v1h1v4h-1v1h-4v-1h-1v-4h1zM15 19v2h2v-2z" fillRule="evenodd"/>,
+    <path d="M6 5h4v1H7v1h2v1H7v1h3v1H6zM11 5h1v1h1v1h1V5h1v5h-1V9h-1V8h-1v2h-1zM6 13h13v1H6zM6 16h9v1H6zM14 19h5v4h-5z"/>,
+    <path d="M6 5h5v2H6zM6 10h13v1H6zM6 14h13v1H6zM6 17h13v1H6zM6 20h6v1H6zM16 20h3v3h-3z"/>,
+    <>{Array.from({length:12},(_,i)=><rect key={i} x={6+i%3*5} y={7+Math.floor(i/3)*4} width="4" height="3"/>)}</>
+  ];
+  return <svg aria-hidden="true" viewBox="0 0 24 30" shapeRendering="crispEdges" fill="#121212">
+    <path d="M3 1h13v2h2v2h2v2h2v20h-2v2H1V3h2z"/>
+    <path fill="white" d="M3 3h12v6h5v16H3zM17 5h1v2h-1z"/>
+    <path fill="white" d="M3 26h16v1H3z"/>
+    {marks[index]}
+  </svg>;
+}
+
 function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
   const form = FORMS[index];
   const selected = useGame((g) => g.settings.formId === form.id);
   const dispatch = useGameStore((s) => s.dispatch);
-  const sprite = useAsset(form.sprite);
   return (
     <button
       type="button"
@@ -136,7 +154,7 @@ function FormCard({ index, fill = false }: { index: number; fill?: boolean }) {
       aria-pressed={selected}
     >
       <span className="kbd absolute left-1 top-1">{index + 1}</span>
-      <div className="doc-thumb">{sprite === 'loaded' ? <img src={form.sprite} alt="" className={fill ? 'h-[100px] w-[72px] object-contain' : 'h-[50px] w-[36px] object-contain'} draggable={false} /> : <MiniDoc form={form} scale={fill ? 0.6 : 0.3} />}</div>
+      <div className="doc-thumb"><PaperIcon index={index} /></div>
       <span className={`mt-[3px] w-full whitespace-nowrap text-center font-bold leading-tight tracking-tight ${fill ? 'mt-[6px] text-[15px]' : 'text-[11.5px]'}`}>{form.name}</span>
     </button>
   );
@@ -305,7 +323,11 @@ export function CopierWorkspace() {
   return (
     <section className="printer" aria-label="복합기 워크스페이스">
       <div className="machine-rail">
-        <strong>GP<span>–</span>01</strong>
+        <svg aria-hidden="true" className="printer-mark" viewBox="0 0 20 16" shapeRendering="crispEdges">
+          <path d="M4 0h12v5h3v1h1v7h-4v3H4v-3H0V6h1V5h3z"/>
+          <path fill="white" d="M6 1h8v4H6zM2 7h16v5h-2v-2H4v2H2zM6 11h8v4H6z"/>
+          <path d="M14 8h2v1h-2zM7 12h6v1H7z"/>
+        </svg>
         <i className={busy ? 'busy' : ''} />
         <span>서식 선택</span>
         <div className="vents" />

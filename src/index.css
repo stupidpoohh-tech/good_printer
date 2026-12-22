@@ -228,7 +228,6 @@ img {
 .paper-rack button>.kbd {left:auto;right:5px;top:5px;font-size:11px;border:1px solid #b6b7b1;color:#595955}
 .paper-rack button>span:last-child {width:auto;margin:0;font-size:16px;letter-spacing:-.04em}
 .doc-thumb {display:block;width:52px;height:76px;flex:none}
-.doc-thumb>* {grid-area:1/1;transform:scale(.69);transform-origin:top left}
 .paper-rack button[aria-pressed=true] {background:#2455ff;color:white;border:2px solid #102b7f;box-shadow:0 5px #102b7f;transform:translateY(-3px)}
 .paper-rack button[aria-pressed=true] .kbd {color:white;border-color:white;background:transparent}
 .doc-thumb {color:#171717}
@@ -280,7 +279,6 @@ img {
 .portrait .paper-rack button {flex-direction:column;gap:6px;padding:0}
 .portrait .paper-rack button>span:last-child {font-size:24px;letter-spacing:-.065em}
 .portrait .doc-thumb {width:72px;height:101px}
-.portrait .doc-thumb>* {transform:none}
 .portrait .console-deck {padding:12px 14px 18px}
 .portrait .switch-bank {grid-template-columns:1fr 1fr 1.48fr;gap:12px}
 .portrait .switch-bank>div>div:first-child {font-size:21px;line-height:24px}
@@ -325,7 +323,6 @@ img {
 .portrait .help-card ul {font-size:26px;line-height:1.4;padding-left:32px}
 .portrait .help-card button {height:78px;font-size:28px}
 .portrait.short .doc-thumb {width:42px;height:58px}
-.portrait.short .doc-thumb>* {transform:scale(.57)}
 .portrait.short .paper-rack button {gap:0}
 .portrait.short .printer {grid-template-rows:68px minmax(0,1fr) 312px 126px}
 .portrait.short .counter-scene {height:392px!important}
@@ -344,8 +341,77 @@ img {
 .portrait .speech+.mt-2 .chip {letter-spacing:-.04em}
 .portrait.short .paper-rack {padding:8px}
 .portrait.short .doc-thumb {height:53px;width:38px}
-.portrait.short .doc-thumb>* {transform:scale(.51)}
 .portrait.short .command-bank>button:first-of-type {top:125px}
 
 .portrait .match-layer .grid.grid-cols-4 div {font-size:19px;line-height:22px}
 .portrait.short .match-layer .grid.grid-cols-4 div {font-size:16px;line-height:18px}
+
+/* Ink and paper. The frame steps and the halftone use the same 3px unit. */
+@font-face{font-family:GPBitmap;src:url('/fonts/Galmuri11.woff2') format('woff2');font-weight:400 599;font-display:swap}
+@font-face{font-family:GPBitmap;src:url('/fonts/Galmuri11-Bold.woff2') format('woff2');font-weight:600 900;font-display:swap}
+.stage {
+  --color-blue:#101010;
+  --color-ink:#101010;
+  --color-ink-soft:#464646;
+  --color-butter:#eee;
+  --steps:polygon(0 6px,3px 6px,3px 3px,6px 3px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 3px,calc(100% - 3px) 3px,calc(100% - 3px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 3px) calc(100% - 6px),calc(100% - 3px) calc(100% - 3px),calc(100% - 6px) calc(100% - 3px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 6px),0 calc(100% - 6px));
+  --screen-tone:conic-gradient(#bdbdbd 25%,#fff 0 50%,#bdbdbd 0 75%,#fff 0) 0 0/6px 6px;
+  font-family:GPBitmap,sans-serif;letter-spacing:-.035em;
+}
+.stage :is(button,.btn,.panel,.chip,.kbd,.printer,.paper-rack,.lcd,.outlet,.start-card,.supply-menu,.match-layer),
+.stage header div,.stage .counter-scene div,.stage .printer div,.stage .printer i {border-radius:0}
+.stage img,.stage canvas {image-rendering:pixelated}
+.stage .panel,.stage .printer,.stage .counter-scene {clip-path:var(--steps)}
+.stage .printer {background:white;box-shadow:inset 0 -5px black;border-bottom-width:6px}
+.stage .machine-rail {background:white;gap:12px}
+.printer-mark {width:34px;fill:#111}
+.portrait .printer-mark {width:50px}
+.machine-rail>i {display:none}
+.stage .vents {height:12px;background:repeating-linear-gradient(90deg,#111 0 3px,white 3px 6px)}
+.stage .supply-toggle {border:2px solid}
+.stage .ink-supply i {border-width:2px}
+.stage .paper-rack {background:var(--screen-tone);border:3px solid;box-shadow:inset 0 3px #111}
+.stage .paper-rack button {border:2px solid #101010;box-shadow:0 4px #111;background:white;clip-path:none;transition:none;letter-spacing:-.04em}
+.stage .paper-rack button>.kbd {color:#141414;border:none;background:none;font-size:12px}
+.stage .paper-rack button[aria-pressed=true] {background:#111;color:white;box-shadow:0 3px white,0 6px black;border:2px solid black;transform:translateY(-2px);translate:none}
+.stage .paper-rack button[aria-pressed=true] .kbd {color:white}
+.stage .paper-rack button[aria-pressed=true] svg {filter:invert(1)}
+.stage .paper-rack button[aria-pressed=true]::before,.stage .btn-primary::before {
+  content:"";width:12px;height:18px;background:currentColor;clip-path:polygon(0 0,25% 0,25% 16%,50% 16%,50% 33%,75% 33%,75% 44%,100% 44%,100% 56%,75% 56%,75% 67%,50% 67%,50% 84%,25% 84%,25% 100%,0 100%);
+}
+.stage .paper-rack button[aria-pressed=true]::before {position:absolute;left:4px;top:5px}
+.stage .doc-thumb svg {width:100%;height:100%}
+.stage .console-deck {background:white;box-shadow:inset 0 -4px #111}
+.stage .switch-bank button {border-color:#111}
+.stage .command-bank .lcd {background:#fff;color:#111;box-shadow:inset 0 0 0 3px white,inset 0 0 0 5px black}
+.stage .lcd i {background:#111;box-shadow:none}
+.stage .command-bank button:disabled {background:white;box-shadow:0 3px #999}
+.stage .btn-primary,.stage .btn-primary:hover:not(:disabled) {background:#101010;color:white;gap:10px;box-shadow:0 3px white,0 6px #111}
+.stage .outlet {background:white;box-shadow:inset 0 -9px #111,inset 0 -12px white,inset 0 -15px #111;padding-bottom:10px}
+.stage .outlet>div:first-child>div:last-child {background:#111;box-shadow:inset 0 0 0 3px white,inset 0 0 0 6px black}
+.stage .outlet>div:first-child>div:last-child>div:first-child {background:#777}
+.stage .outlet.hit-now {background:var(--screen-tone)}
+.stage .hit-now>div:last-child {background:white;padding:4px}
+.stage .hit-now [role=meter] {border-color:black}
+.stage .outlet [role=meter]+div span:nth-child(2) {color:#111}
+.stage .counter-scene .chip {border:2px solid #111}
+.stage .counter-scene .anim-pop.z-10 {clip-path:polygon(0 6px,6px 6px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 6px,100% 6px,100% 120%,0 120%)}
+.stage .counter-info>div:last-child>div {background-image:repeating-linear-gradient(90deg,transparent 0 13px,white 13px 16px)!important}
+.stage .title-back {background:conic-gradient(#0002 25%,white 0 50%,#0002 0 75%,white 0) 0 0/4px 4px}
+.stage .start-card {border:5px solid;box-shadow:inset 0 0 0 5px white,inset 0 0 0 8px #111}
+.stage .start-card h1 {line-height:1.18;letter-spacing:-.07em}
+.stage .start-card small {letter-spacing:.035em}
+.stage .start-card p {font-size:15px;word-break:keep-all}
+.stage .start-card .mascot {width:110px;height:116px;object-position:50% 48%;margin-bottom:10px}
+.stage.portrait .start-card .mascot {width:162px;height:168px}
+.stage.portrait .start-card p {font-size:22px}
+.stage.wide .paper-rack button>span:last-child {font-size:14px;letter-spacing:-.065em}
+.stage.wide .speech {font-size:15px}
+.stage.portrait .speech {font-size:24px}
+.stage.portrait .speech+.mt-2 .chip {font-size:19px;padding:1px 5px}
+.stage.portrait .paper-rack button>span:last-child {font-size:22px;letter-spacing:-.09em}
+.stage.portrait .outlet>div:last-child>div>div:first-child>div:first-child {font-size:18px}
+.stage .outlet [role=meter]+div span:first-child {left:25%!important}
+.stage .outlet [role=meter]+div span:last-child {left:75%!important}
+.stage.portrait .lcd {font-size:24px}
+@media(hover:hover){.stage .paper-rack button[aria-pressed=false]:hover {outline:2px solid black;outline-offset:-6px}}
