@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, DAY_LENGTH, DEFAULT_SETTINGS, FINISHER_DELAY, gameReducer, type GameAction, type GameState } from './gameMachine';
+import { CLOSING_GRACE, createInitialState, DAY_LENGTH, DEFAULT_SETTINGS, FINISHER_DELAY, gameReducer, liveOrders, type GameAction, type GameState } from './gameMachine';
 import { generateOrder, GREET_SECONDS, patienceFor } from '../data/orders';
 import { withRng } from '../utils/rng';
 import { defaultCareer } from '../utils/career';
@@ -11,7 +11,7 @@ const tickFor = (s: GameState, seconds: number, step = 0.05) => {
   for (let t = 0; t < seconds; t += step) st = gameReducer(st, { type: 'TICK', dt: step });
   return st;
 };
-const started = (career = defaultCareer()) => run(createInitialState(), { type: 'START_DAY', day: 1, dateKey: '2026-12-21', career });
+const started = (career = defaultCareer(), day = 1) => run(createInitialState(), { type: 'START_DAY', day, dateKey: '2026-12-21', career });
 /** 첫 손님이 서 있는 상태. 주문 종류는 테스트가 정함 */
 const withActive = (patch: Partial<Order> = {}, s = tickFor(started(), 1.6)): GameState => {
   const o = s.active!;
@@ -29,13 +29,15 @@ function configureFor(s: GameState): GameState {
   return run(st, { type: 'ADJUST_COPIES', delta: o.copies - st.settings.copies });
 }
 /** 손님 n명이 연달아 도착한 상태 (첫 손님이 카운터) */
-const guests = (n: number) => {
-  let s = tickFor(started(), 1.6);
+const guests = (n: number, day = 1) => {
+  let s = tickFor(started(defaultCareer(), day), 1.6);
   for (let i = 1; i < n; i++) s = tickFor({ ...s, nextArrivalIn: 0.1 }, 0.2);
   return s;
 };
 const finishPrint = (s: GameState) => tickFor(s, s.spool!.duration + 0.1);
-const perfectHit = (s: GameState) => run({ ...s, staple: { ...s.staple!, t: 0.5 / s.staple!.speed } }, { type: 'STAPLE_HIT' });
+const perfectHit = (s: GameState) => run({ ...s, gauge: { ...s.gauge!, t: 0.5 / s.gauge!.speed } }, { type: 'STAPLE_HIT' });
+/** 배출구의 서류를 스테이플러로 */
+const toStapler = (s: GameState) => run(s, { type: 'MOVE_DOC', id: s.docs.find((d) => d.at === 'outlet')!.order.id, to: 'stapler' });
 
 describe('주문 생성', () => {
   it('같은 시드 → 같은 주문 (일일 랭킹 공정성)', () => {
@@ -59,18 +61,20 @@ describe('주문 생성', () => {
       expect(o.chat.length).toBeGreaterThan(0);
     }
   });
-  it('제안서는 대량 주문', () => {
+  // 규칙 변경: 날짜별 해금으로 DAY 1~2 는 대량 인쇄가 작게 나옴 → 대량 확인은 DAY 3 기준
+  it('제안서는 대량 주문 (DAY 3~)', () => {
     const proposals = [];
     for (let seed = 0; seed < 600; seed++) {
-      const [o] = withRng(seed, (r) => generateOrder(r, 1, 1));
+      const [o] = withRng(seed, (r) => generateOrder(r, 3, 1));
       if (o.kind === 'print' && o.formId === 'proposal') proposals.push(o.copies);
     }
     expect(proposals.length).toBeGreaterThan(10);
     expect(Math.min(...proposals)).toBeGreaterThanOrEqual(10);
   });
-  it('복사·스캔 주문이 섞여 나옴', () => {
+  // 규칙 변경: 복사·스캔은 DAY 3 에 해금 → DAY 3 기준으로 확인
+  it('복사·스캔 주문이 섞여 나옴 (DAY 3~)', () => {
     const kinds = new Set<string>();
-    for (let seed = 0; seed < 200; seed++) kinds.add(withRng(seed, (r) => generateOrder(r, 1, 1))[0].kind);
+    for (let seed = 0; seed < 200; seed++) kinds.add(withRng(seed, (r) => generateOrder(r, 3, 1))[0].kind);
     expect([...kinds].sort()).toEqual(['copy', 'print', 'scan']);
   });
   it('인내심이 넉넉해짐', () => {
@@ -119,16 +123,20 @@ describe('상태 머신', () => {
     expect(s.notice?.text).toContain('서식');
   });
 
-  it('출력 → 제본 → 완성품 → 손님에게 건네야 정산', () => {
+  // 규칙 변경: 출력물은 자동으로 제본대에 가지 않고 배출구에 놓임. 플레이어가 스테이플러로 옮겨 찍음
+  it('출력 → 배출구 → 스테이플러로 옮겨 찍기 → 손님에게 건네야 정산', () => {
     let s = configureFor(withActive({ staple: true, copies: 2 }));
     const original = s.active!;
     s = finishPrint(run(s, { type: 'PRINT' }));
+    expect(s.docs.map((d) => [d.order.id, d.at])).toEqual([[original.id, 'outlet']]);
+    expect(s.gauge).toBeNull();
+    s = toStapler(s);
     expect(s.phase).toBe('STAPLING');
     s = perfectHit(s);
-    expect(s.ready.map((r) => r.order.id)).toEqual([original.id]);
+    expect(s.docs[0].staple?.result).toBe('PERFECT');
     expect(s.revenue).toBe(0);
     s = run(s, { type: 'HANDOFF' });
-    expect(s.ready).toEqual([]);
+    expect(s.docs).toEqual([]);
     expect(s.settlement?.tags).toEqual([]);
     expect(s.settlement?.staple?.result).toBe('PERFECT');
     expect(s.revenue).toBeGreaterThan(0);
@@ -139,11 +147,12 @@ describe('상태 머신', () => {
     expect(s.handoff).toBeNull();
   });
 
-  it('제본이 없는 주문은 바로 완성품으로', () => {
+  // 규칙 변경: 제본 여부와 관계없이 모든 출력물이 같은 배출구로 나옴
+  it('제본이 없는 주문도 같은 배출구로', () => {
     let s = configureFor(withActive({ staple: false }));
     s = finishPrint(run(s, { type: 'PRINT' }));
-    expect(s.staple).toBeNull();
-    expect(s.ready.length).toBe(1);
+    expect(s.gauge).toBeNull();
+    expect(s.docs.map((d) => d.at)).toEqual(['outlet']);
   });
 
   it('인내심 소진 시 대기 초과로 이탈', () => {
@@ -181,8 +190,8 @@ describe('복사 · 스캔', () => {
     const id = s.active!.id;
     s = finishPrint(run(s, { type: 'PRINT' }));
     expect(s.glass).toBeNull();
-    expect(s.ready[0].order.id).toBe(id);
-    expect(s.ready[0].order.original).toBe('out');
+    expect(s.docs[0].order.id).toBe(id);
+    expect(s.docs[0].order.original).toBe('out');
     s = run(s, { type: 'HANDOFF' });
     expect(s.settlement?.tags).toEqual([]);
   });
@@ -223,15 +232,16 @@ describe('주문 대기와 병행 작업', () => {
     s = run(s, { type: 'PICK', id: 2 }, { type: 'ADJUST_COPIES', delta: 2 }, { type: 'PICK', id: 1 });
     expect(s.settings).toEqual(draft);
   });
-  it('다음 작업 출력 중 첫 작업을 제본', () => {
-    let s = configureFor(withActive({ staple: true }, guests(2)));
+  // 규칙 변경: 인쇄와 제본 병행은 DAY 5 부터 해금
+  it('DAY 5: 다음 작업 출력 중 첫 작업을 제본', () => {
+    let s = configureFor(withActive({ staple: true }, guests(2, 5)));
     s = finishPrint(run(s, { type: 'PRINT' }));
+    s = toStapler(s);
     s = { ...s, active: { ...s.active!, kind: 'print', original: undefined, greet: 0 } };
     s = run(configureFor(s), { type: 'PRINT' });
-    expect(s.tray[0].order.id).toBe(1);
+    expect(s.docs[0].at).toBe('stapler');
     s = perfectHit(s);
-    expect(s.tray.length).toBe(0);
-    expect(s.ready[0].order.id).toBe(1);
+    expect(s.docs[0].staple?.result).toBe('PERFECT');
     expect(s.printing?.id).toBe(2);
   });
   it('용지 걸림은 눌러서 빼면 재개', () => {
@@ -241,7 +251,7 @@ describe('주문 대기와 병행 작업', () => {
     expect(tickFor(s, 1).spool).toEqual(s.spool);
     s = finishPrint(run(s, { type: 'FIX', fault: 'jam' }));
     expect(s.spool).toBeNull();
-    expect(s.ready.length).toBe(1);
+    expect(s.docs.length).toBe(1);
   });
 });
 
@@ -257,7 +267,7 @@ describe('소모품', () => {
     expect(s.fault).toBeNull();
     expect(s.paperStock.A4).toBe(0);
     s = finishPrint(s);
-    expect(s.ready.length).toBe(1);
+    expect(s.docs.length).toBe(1);
     expect(s.paper.A4).toBe(60 - 3);
   });
   it('빈 급지대로는 시작하지 않음', () => {
@@ -303,8 +313,10 @@ describe('소모품', () => {
   });
   it('심이 없으면 보충할 때까지 제본물이 유지됨', () => {
     let s = configureFor(withActive({ staple: true }));
-    s = finishPrint(run({ ...s, pins: 0 }, { type: 'PRINT' }));
-    expect(run(s, { type: 'STAPLE_HIT' }).tray.length).toBe(1);
+    s = toStapler(finishPrint(run({ ...s, pins: 0 }, { type: 'PRINT' })));
+    const hit = run(s, { type: 'STAPLE_HIT' });
+    expect(hit.docs[0].staple).toBeNull();
+    expect(hit.docs[0].at).toBe('stapler');
     expect(run(s, { type: 'RELOAD_PINS' }).pins).toBe(5);
   });
 });
@@ -313,10 +325,10 @@ describe('장비', () => {
   it('자동 피니셔는 놓쳐도 GOOD 으로 찍음', () => {
     const career = { ...defaultCareer(), upgrades: { ...defaultCareer().upgrades, finisher: true } };
     let s = configureFor(withActive({ staple: true }, tickFor(started(career), 1.6)));
-    s = finishPrint(run(s, { type: 'PRINT' }));
-    expect(s.staple).not.toBeNull();
+    s = toStapler(finishPrint(run(s, { type: 'PRINT' })));
+    expect(s.gauge).not.toBeNull();
     s = tickFor(s, FINISHER_DELAY + 0.1);
-    expect(s.ready[0].staple?.result).toBe('GOOD');
+    expect(s.docs[0].staple?.result).toBe('GOOD');
   });
   it('더 좋은 복합기는 빠르고 걸림이 없음', () => {
     const base = configureFor(withActive({ staple: false, copies: 4 }));
@@ -341,12 +353,12 @@ describe('추가 요청', () => {
 
 it('제본 재시도 성공 시 이전 빗나감 알림 제거', () => {
   let s = configureFor(withActive({ staple: true }));
-  s = finishPrint(run(s, { type: 'PRINT' }));
-  s = run({ ...s, staple: { ...s.staple!, t: 0 } }, { type: 'STAPLE_HIT' });
+  s = toStapler(finishPrint(run(s, { type: 'PRINT' })));
+  s = run({ ...s, gauge: { ...s.gauge!, t: 0 } }, { type: 'STAPLE_HIT' });
   expect(s.notice?.text).toContain('빗나감');
   s = perfectHit(s);
   expect(s.notice).toBeNull();
-  expect(s.ready[0].staple?.result).toBe('PERFECT');
+  expect(s.docs[0].staple?.result).toBe('PERFECT');
 });
 
 describe('접수와 수령',()=>{
@@ -360,21 +372,23 @@ describe('접수와 수령',()=>{
     const s=guests(5);
     expect(new Set([s.active!,...s.queue].map(o=>o.customer.id)).size).toBe(5);
   });
-  it('세 수령 자리를 유지하고 해당 손님에게만 전달',()=>{
-    let s=guests(4);
+  // 규칙 변경: 세 자리 병행은 DAY 5 부터. 배출구 서류는 카운터로 옮겨야 다음 출력이 가능
+  it('DAY 5: 세 수령 자리를 유지하고 해당 손님에게만 전달',()=>{
+    let s=guests(4,5);
     for(let i=0;i<3;i++){
-      s=finishPrint(run(configureFor(withActive({staple:false,formId:'draft',copies:1},s)),{type:'PRINT'}));
+      s=finishPrint(run(configureFor(withActive({kind:'print',staple:false,formId:'draft',copies:1},s)),{type:'PRINT'}));
+      s=run(s,{type:'MOVE_DOC',id:i+1,to:'counter'});
     }
-    expect(s.ready.map(r=>r.order.bay)).toEqual([0,1,2]);
-    expect(run(configureFor(withActive({},s)),{type:'PRINT'}).spool).toBeNull();
+    expect(s.docs.map(r=>r.order.bay)).toEqual([0,1,2]);
+    expect(run(configureFor(withActive({kind:'print'},s)),{type:'PRINT'}).spool).toBeNull();
     const wrong=run(s,{type:'HANDOFF',id:2,recipient:3});
-    expect(wrong.ready).toEqual(s.ready);
+    expect(wrong.docs).toEqual(s.docs);
     expect(wrong.log.length).toBe(0);
     s=run(wrong,{type:'HANDOFF',id:2,recipient:2});
     expect(s.notice).toBeNull();
-    expect(s.ready.map(r=>r.order.bay)).toEqual([0,2]);
+    expect(s.docs.map(r=>r.order.bay)).toEqual([0,2]);
     expect(s.settlement?.orderId).toBe(2);
-    expect(run(configureFor(withActive({},s)),{type:'PRINT'}).printing?.bay).toBe(1);
+    expect(run(configureFor(withActive({kind:'print'},s)),{type:'PRINT'}).printing?.bay).toBe(1);
   });
 });
 
@@ -387,5 +401,185 @@ describe('작업 효과음',()=>{
   it('스캔은 급지음 없이 진행',()=>{
     const s=configureFor(withActive({kind:'scan',copies:1,staple:false}));
     expect(finishPrint(run(s,{type:'PRINT'})).fx.some(f=>f.kind==='roller')).toBe(false);
+  });
+});
+
+describe('주문 색상', () => {
+  it('활성 주문끼리 색이 겹치지 않고, 정해진 색은 바뀌지 않음', () => {
+    let s = guests(5);
+    const tints = [s.active!, ...s.queue].map((o) => o.tint);
+    expect(new Set(tints).size).toBe(5);
+    const before = Object.fromEntries([s.active!, ...s.queue].map((o) => [o.id, o.tint]));
+    s = run(s, { type: 'PICK', id: 3 });
+    for (const o of [s.active!, ...s.queue]) expect(o.tint).toBe(before[o.id]);
+  });
+  it('완료된 주문의 색은 반납되어 다시 쓰임', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false }));
+    const tint = s.active!.tint;
+    s = finishPrint(run(s, { type: 'PRINT' }));
+    expect(s.docs[0].order.tint).toBe(tint);
+    s = tickFor(run(s, { type: 'HANDOFF' }), 3);
+    expect(s.handoff).toBeNull();
+    s = tickFor({ ...s, queue: [], nextArrivalIn: 0.05 }, 0.2);
+    expect([s.active, ...s.queue].some((o) => o?.tint === tint)).toBe(true);
+  });
+  it('이탈한 손님의 색도 반납', () => {
+    let s = withActive();
+    const tint = s.active!.tint;
+    s = tickFor(s, s.active!.patienceMax + 3.5);
+    expect(s.active?.tint === tint ? s.active.id !== 1 : true).toBe(true);
+    expect(liveOrders(s).filter((o) => o.tint === tint).every((o) => o.id !== 1)).toBe(true);
+  });
+});
+
+describe('자유 스테이플과 평가', () => {
+  it('필요 없는 서류를 찍으면 불필요한 제본', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false, copies: 2 }));
+    s = perfectHit(toStapler(finishPrint(run(s, { type: 'PRINT' }))));
+    s = run(s, { type: 'HANDOFF' });
+    expect(s.settlement?.tags).toEqual(['불필요한 제본']);
+    expect(s.handoff?.line).toContain('낱장');
+  });
+  it('필요한 서류를 그대로 건네면 제본 누락', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: true, copies: 2 }));
+    s = run(finishPrint(run(s, { type: 'PRINT' })), { type: 'HANDOFF' });
+    expect(s.settlement?.tags).toEqual(['제본 누락']);
+    expect(s.settlement?.perfect).toBe(false);
+    expect(s.handoff?.line).toContain('찍어주시면');
+  });
+  it('찍을 필요가 있어도 타이밍은 따로 평가 (GOOD 은 감점 없음)', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: true, copies: 2 }));
+    s = toStapler(finishPrint(run(s, { type: 'PRINT' })));
+    s = run({ ...s, gauge: { ...s.gauge!, t: 0.4 / s.gauge!.speed } }, { type: 'STAPLE_HIT' });
+    expect(s.docs[0].staple?.result).toBe('GOOD');
+    s = run(s, { type: 'HANDOFF' });
+    expect(s.settlement?.tags).toEqual([]);
+    expect(s.settlement?.perfect).toBe(false);
+  });
+  it('빈 스테이플러는 찍히지 않고, 이미 찍은 서류는 다시 올릴 수 없음', () => {
+    let s = started();
+    expect(run(s, { type: 'STAPLE_HIT' }).pins).toBe(s.pins);
+    s = configureFor(withActive({ kind: 'print', staple: true, copies: 2 }));
+    s = perfectHit(toStapler(finishPrint(run(s, { type: 'PRINT' }))));
+    const pins = s.pins;
+    expect(run(s, { type: 'STAPLE_HIT' }).pins).toBe(pins);
+    s = run(s, { type: 'MOVE_DOC', id: s.docs[0].order.id, to: 'counter' });
+    const again = run(s, { type: 'MOVE_DOC', id: s.docs[0].order.id, to: 'stapler' });
+    expect(again.docs[0].at).toBe('counter');
+    expect(again.docs.length).toBe(1);
+  });
+  it('스테이플러는 한 묶음만', () => {
+    let s = guests(2, 5);
+    s = finishPrint(run(configureFor(withActive({ kind: 'print', staple: true, copies: 2 }, s)), { type: 'PRINT' }));
+    s = toStapler(s);
+    s = { ...s, active: { ...s.active!, kind: 'print', original: undefined, greet: 0 } };
+    s = finishPrint(run(configureFor(s), { type: 'PRINT' }));
+    const blocked = toStapler(s);
+    expect(blocked.docs.filter((d) => d.at === 'stapler').length).toBe(1);
+    expect(blocked.notice?.text).toContain('스테이플러');
+  });
+});
+
+describe('작업 공간 제한', () => {
+  it('배출구가 막히면 출력 완료 서류는 기계 안에서 안전하게 기다림', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false }, guests(2, 5)));
+    s = finishPrint(run(s, { type: 'PRINT' }));
+    expect(s.docs[0].at).toBe('outlet');
+    // 배출구가 찬 상태로는 새 출력을 시작하지 않음
+    s = { ...s, active: { ...s.active!, kind: 'print', original: undefined, greet: 0 } };
+    s = configureFor(s);
+    expect(run(s, { type: 'PRINT' }).spool).toBeNull();
+    // 억지로 출력 중 상태를 만들어도 서류가 덮어써지거나 사라지지 않음
+    const forced = { ...run({ ...s, docs: [] }, { type: 'PRINT' }), docs: s.docs };
+    let w = tickFor(forced, forced.spool!.duration + 0.3);
+    expect(w.ejectWaiting).toBe(true);
+    expect(w.docs.length).toBe(1);
+    expect(w.printing?.id).toBe(2);
+    w = run(w, { type: 'MOVE_DOC', id: 1, to: 'counter' });
+    w = tickFor(w, 0.1);
+    expect(w.docs.map((d) => [d.order.id, d.at])).toEqual([
+      [1, 'counter'],
+      [2, 'outlet'],
+    ]);
+    expect(w.printing).toBeNull();
+    expect(w.ejectWaiting).toBe(false);
+  });
+  it('인쇄 시작 시 설정이 고정됨', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false, copies: 3 }, guests(2, 5)));
+    s = run(s, { type: 'PRINT' });
+    const job = s.job!;
+    s = run(s, { type: 'ADJUST_COPIES', delta: 7 }, { type: 'SET_COLOR', color: 'color' });
+    s = finishPrint(s);
+    expect(s.docs[0].job).toEqual(job);
+  });
+});
+
+describe('날짜별 해금', () => {
+  it('DAY 1~3: 앞 주문을 건네야 다음 손님이 카운터로', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false }, guests(2)));
+    expect(s.level).toBe(1);
+    s = run(s, { type: 'PRINT' });
+    expect(s.active).toBeNull();
+    expect(run(s, { type: 'PICK', id: 2 }).active).toBeNull();
+    s = finishPrint(s);
+    expect(s.active).toBeNull();
+    s = run(s, { type: 'HANDOFF' });
+    expect(s.active?.id).toBe(2);
+  });
+  it('DAY 4: 인쇄 중 다음 주문 설정 가능, 출력은 앞 서류 전달 뒤', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false }, guests(2, 4)));
+    expect(s.level).toBe(2);
+    s = run(s, { type: 'PRINT' });
+    expect(s.active?.id).toBe(2);
+    s = { ...s, active: { ...s.active!, kind: 'print', original: undefined, greet: 0 } };
+    s = configureFor(s);
+    s = finishPrint(s);
+    expect(run(s, { type: 'PRINT' }).spool).toBeNull();
+    s = run(s, { type: 'HANDOFF', id: 1 }, { type: 'PRINT' });
+    expect(s.printing?.id).toBe(2);
+  });
+  it('해금 날에는 안내가 짧게 뜸', () => {
+    expect(started(defaultCareer(), 4).notice?.text).toContain('다음 주문');
+    expect(started(defaultCareer(), 5).notice?.text).toContain('밀린 서류');
+    expect(started(defaultCareer(), 1).notice).toBeNull();
+  });
+  it('DAY 1 은 흑백·단면·A4 인쇄만, DAY 3 부터 스테이플·복사', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const [a] = withRng(seed, (r) => generateOrder(r, 1, 1));
+      expect([a.kind, a.color, a.duplex, a.paper, a.staple]).toEqual(['print', 'mono', 'simplex', 'A4', false]);
+      const [b] = withRng(seed, (r) => generateOrder(r, 2, 1));
+      expect(b.kind === 'print' && !b.staple).toBe(true);
+    }
+    const d3 = Array.from({ length: 300 }, (_, i) => withRng(i, (r) => generateOrder(r, 3, 1))[0]);
+    expect(d3.some((o) => o.staple)).toBe(true);
+    expect(d3.some((o) => o.kind === 'copy')).toBe(true);
+  });
+});
+
+describe('인물수첩 만남 기록', () => {
+  it('줄에 섰을 때가 아니라 카운터에 왔을 때 한 번만 기록', () => {
+    let s = guests(3);
+    const counted = Object.values(s.visits).reduce((a, b) => a + b, 0);
+    expect(counted).toBe(1);
+    expect(s.visits[s.active!.customer.id]).toBe(1);
+    s = run(s, { type: 'PICK', id: 2 }, { type: 'PICK', id: 1 }, { type: 'PICK', id: 2 });
+    expect(Object.values(s.visits).reduce((a, b) => a + b, 0)).toBe(2);
+    expect(s.fx.filter((f) => f.kind === 'meet').length).toBe(2);
+  });
+  it('이전 날 기록을 이어받음', () => {
+    const s = tickFor(run(createInitialState(), { type: 'START_DAY', day: 1, dateKey: 'x', visits: { rookie: 2 } }), 1.6);
+    const who = s.active!.customer.id;
+    expect(s.visits[who]).toBe(who === 'rookie' ? 3 : 1);
+  });
+});
+
+describe('퇴근', () => {
+  it('퇴근 뒤 오래 남은 서류는 포기하고 하루가 끝남', () => {
+    let s = configureFor(withActive({ kind: 'print', staple: false }));
+    s = finishPrint(run(s, { type: 'PRINT' }));
+    s = { ...s, clock: DAY_LENGTH - 0.1 };
+    s = tickFor(s, CLOSING_GRACE + 0.5, 0.1);
+    expect(s.phase).toBe('DAY_END');
+    expect(s.log.some((r) => r.walkout)).toBe(true);
   });
 });

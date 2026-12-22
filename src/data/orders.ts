@@ -38,8 +38,10 @@ function weightedForm(rng: () => number): FormId {
   return 'draft';
 }
 
+/** DAY 1~2 는 인쇄만, DAY 3 부터 복사·스캔 */
 function pickKind(rng: () => number, day: number): JobKind {
   const r = rng();
+  if (day < 3) return 'print';
   const copy = Math.min(0.26, 0.16 + day * 0.02);
   const scan = Math.min(0.16, 0.08 + day * 0.015);
   return r < copy ? 'copy' : r < copy + scan ? 'scan' : 'print';
@@ -107,29 +109,47 @@ export function patienceFor(day: number): number {
   return Math.max(36, 60 - (day - 1) * 3);
 }
 
-/** 일자·난수 기반 주문 생성 (같은 시드 → 같은 주문 순서 → 일일 랭킹 공정성) */
+/**
+ * 일자·난수 기반 주문 생성 (같은 시드 → 같은 주문 순서 → 일일 랭킹 공정성)
+ * DAY 1: 흑백·단면·A4 인쇄만 / DAY 2: 컬러·양면·A3·부수 조합 / DAY 3: 스테이플·복사·스캔 / DAY 4~: 전부
+ */
 export function generateOrder(rng: () => number, day: number, id: number): Order {
   // One identity per animal. Keep the original RNG draw for reproducible orders.
   const customer = pick(rng, CUSTOMERS);
   const kind = pickKind(rng, day);
   let formId = weightedForm(rng);
   if (kind !== 'print' && formId === 'label') formId = 'official';
-  // 제안서는 회의·보고용이라 대량으로 뽑는 경향
+  if (day === 1 && formId === 'label') formId = 'draft';
+  // 제안서는 회의·보고용이라 대량으로 뽑는 경향 (초반에는 조금 덜)
   const bulk = kind === 'print' && formId === 'proposal';
+  const roll = rng();
   const copies =
-    kind === 'scan' ? 1 : bulk ? Math.min(MAX_COPIES, 10 + Math.floor(rng() * (6 + day * 2))) : 1 + Math.floor(rng() * Math.min(9, 3 + day));
-  const duplex = rng() < Math.min(0.55, 0.25 + day * 0.05) ? 'duplex' : 'simplex';
-  const color = rng() < Math.min(0.5, 0.2 + day * 0.05) ? 'color' : 'mono';
+    kind === 'scan'
+      ? 1
+      : bulk
+        ? day === 1
+          ? 4 + Math.floor(roll * 3)
+          : day === 2
+            ? 6 + Math.floor(roll * 5)
+            : Math.min(MAX_COPIES, 10 + Math.floor(roll * (6 + day * 2)))
+        : 1 + Math.floor(roll * (day === 1 ? 3 : Math.min(9, 3 + day)));
+  const rDuplex = rng();
+  const rColor = rng();
+  const rPaper = rng();
+  const rStaple = rng();
+  const duplex = day >= 2 && rDuplex < Math.min(0.55, 0.25 + day * 0.05) ? 'duplex' : 'simplex';
+  const color = day >= 2 && rColor < Math.min(0.5, 0.2 + day * 0.05) ? 'color' : 'mono';
   let paper: Paper = 'A4';
   if (kind === 'scan') paper = 'A4';
   else if (formId === 'label') paper = 'special';
-  else if (rng() < Math.min(0.3, 0.08 + day * 0.04)) paper = 'A3';
+  else if (day >= 2 && rPaper < Math.min(0.3, 0.08 + day * 0.04)) paper = 'A3';
   const staple =
-    kind !== 'scan' && formId !== 'label' && (copies >= 2 || duplex === 'duplex') && rng() < Math.min(0.75, 0.4 + day * 0.07);
+    day >= 3 && kind !== 'scan' && formId !== 'label' && (copies >= 2 || duplex === 'duplex') && rStaple < Math.min(0.75, 0.4 + day * 0.07);
   const patienceMax = patienceFor(day);
   const base = { kind, formId, color, duplex, paper, copies, staple } as const;
   return {
     id,
+    tint: 0,
     customer,
     ...base,
     patience: patienceMax,

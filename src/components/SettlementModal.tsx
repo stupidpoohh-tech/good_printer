@@ -3,6 +3,8 @@ import { useGame, useGameStore } from '../state/store';
 import { useLayoutMode } from '../state/layout';
 import { formatWon } from '../utils/scoring';
 import { loadCareer } from '../utils/career';
+import { visitCounts } from '../utils/notebook';
+import { TodayMet } from './Notebook';
 import { createShareCode, fetchLeaderboard, getNickname, saveDayResult, setNickname, type ScoreEntry } from '../utils/api';
 
 const savedResults = new WeakSet<object>();
@@ -89,6 +91,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
               </div>
             ))}
           </div>
+          <TodayMet />
           <div className="mt-5 flex gap-2">
             {r.passed ? (
               <button className="btn btn-primary h-11 flex-1 text-[16px]" onClick={onNext}>
@@ -156,8 +159,8 @@ export function useDayEndActions() {
   const result = useGame((g) => g.dayResult);
   const dateKey = useGame((g) => g.dateKey);
   return {
-    next: () => result && dispatch({ type: 'START_DAY', day: result.day + 1, dateKey, career: loadCareer() }),
-    retry: () => result && dispatch({ type: 'START_DAY', day: result.day, dateKey, career: loadCareer() }),
+    next: () => result && dispatch({ type: 'START_DAY', day: result.day + 1, dateKey, career: loadCareer(), visits: visitCounts() }),
+    retry: () => result && dispatch({ type: 'START_DAY', day: result.day, dateKey, career: loadCareer(), visits: visitCounts() }),
     title: () => dispatch({ type: 'QUIT_TO_TITLE' }),
   };
 }

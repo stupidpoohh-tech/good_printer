@@ -33,7 +33,12 @@ export interface CustomerDef {
 export type OriginalAt = 'customer' | 'hand' | 'glass' | 'out';
 
 export interface Order {
+  /** 수령 자리(0~2). 출력을 시작하면 정해짐 */
   bay?: number;
+  /** 주문 식별 색 번호 (ORDER_TINTS). 활성 주문끼리 겹치지 않음 */
+  tint: number;
+  /** 카운터에 와서 인물수첩에 기록됐는지 */
+  met?: boolean;
   urgent?: boolean;
   revised?: boolean;
   id: number;
@@ -74,6 +79,8 @@ export type ErrorTag =
   | '용지 불일치'
   | '부수 오차'
   | '타점 이탈'
+  | '제본 누락'
+  | '불필요한 제본'
   | '대기 초과';
 
 export interface SettlementResult {

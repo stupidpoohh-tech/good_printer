@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useGameStore } from './store';
 import { FORMS } from '../data/forms';
 import { sound } from '../utils/sound';
+import { recordMeet, startNotebookDay, useNotebook } from '../utils/notebook';
 
 /** requestAnimationFrame 기반 고정 루프 → TICK 디스패치 */
 export function useGameLoop() {
@@ -12,7 +13,7 @@ export function useGameLoop() {
       const dt = (now - last) / 1000;
       last = now;
       const store = useGameStore.getState();
-      if (!store.ui.helpOpen) store.dispatch({ type: 'TICK', dt });
+      if (!store.ui.helpOpen && !store.ui.notebookOpen) store.dispatch({ type: 'TICK', dt });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -41,12 +42,30 @@ export function useFxSounds() {
         for (const e of st.game.fx) {
           if (e.id > lastId.current) {
             lastId.current = e.id;
-            sound.play(e.kind);
+            // 만남 소리는 처음 만났거나 새 기록이 열렸을 때만 (useNotebookSync)
+            if (e.kind !== 'meet') sound.play(e.kind);
           }
         }
       }),
     [],
   );
+}
+
+/** 손님이 카운터에 온 순간을 인물수첩에 기록 (이벤트 id 로 중복 방지) */
+export function useNotebookSync() {
+  useEffect(() => {
+    return useGameStore.subscribe((st, prev) => {
+      const g = st.game;
+      const before = prev.game.phase;
+      if ((before === 'TITLE' || before === 'DAY_END') && g.phase !== 'TITLE' && g.phase !== 'DAY_END') startNotebookDay(g.day);
+      for (const e of g.fx) {
+        if (e.kind !== 'meet' || !e.who || e.id <= useNotebook.getState().seenFx) continue;
+        recordMeet(e.id, e.who, e.what, g.day);
+        const news = useNotebook.getState().lastMeet;
+        if (news && (news.first || news.unlocked)) sound.play('meet');
+      }
+    });
+  }, []);
 }
 
 /** 단축키 */
@@ -55,7 +74,10 @@ export function useKeyboard() {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       const { dispatch, game, ui, setUi } = useGameStore.getState();
-      if (ui.shopOpen || ui.introOpen) return;
+      if (ui.shopOpen || ui.introOpen || ui.notebookOpen) {
+        if (ui.notebookOpen && e.key === 'Escape') setUi({ notebookOpen: false });
+        return;
+      }
       const k = e.key;
 
       if (k === '?' || (k === '/' && e.shiftKey) || k === 'F1') {
@@ -81,10 +103,10 @@ export function useKeyboard() {
       if (k === ' ') {
         e.preventDefault();
         if (e.repeat) return;
-        // 제본할 게 있으면 찍고, 없으면 완성품을 건네줌
-        if (game.tray.length && !game.pins) dispatch({ type: 'RELOAD_PINS' });
-        else if (game.tray.length && game.staple) dispatch({ type: 'STAPLE_HIT' });
-        else if (game.ready.length) dispatch({ type: 'HANDOFF' });
+        // 스테이플러 위 서류를 찍음 (심이 없으면 보충)
+        const onStapler = game.docs.find((d) => d.at === 'stapler');
+        if (onStapler && !game.pins) dispatch({ type: 'RELOAD_PINS' });
+        else if (onStapler && game.gauge) dispatch({ type: 'STAPLE_HIT' });
         return;
       }
       if (k === 'Enter') {
@@ -96,7 +118,18 @@ export function useKeyboard() {
         // 원본 받기 → 스캐너에 올리기 → 완성품 건네기 순으로 지금 할 수 있는 일
         if (game.held !== null) dispatch({ type: 'PLACE' });
         else if (game.active?.original === 'customer') dispatch({ type: 'PLACE_ORIGINAL' });
-        else if (game.ready.length) dispatch({ type: 'HANDOFF' });
+        else if (game.docs.length) dispatch({ type: 'HANDOFF' });
+        return;
+      }
+      if (k === 'n' || k === 'N' || k === 'ㅜ') {
+        setUi({ notebookOpen: true });
+        return;
+      }
+      if (k === 's' || k === 'S' || k === 'ㄴ' || k === 'd' || k === 'D' || k === 'ㅇ') {
+        // S: 배출구 서류 → 스테이플러 / D: 배출구·스테이플러 서류 → 카운터
+        const toStapler = k === 's' || k === 'S' || k === 'ㄴ';
+        const doc = game.docs.find((d) => d.at === 'outlet') ?? (toStapler ? undefined : game.docs.find((d) => d.at === 'stapler'));
+        if (doc) dispatch({ type: 'MOVE_DOC', id: doc.order.id, to: toStapler ? 'stapler' : 'counter' });
         return;
       }
       const n = Number.parseInt(k, 10);

@@ -8,6 +8,8 @@ interface UiState {
   shopOpen: boolean;
   /** 첫 출근 인트로 */
   introOpen: boolean;
+  /** 사내 인물수첩 (열려 있는 동안 게임 시간 멈춤) */
+  notebookOpen: boolean;
 }
 
 interface Store {
@@ -20,7 +22,7 @@ interface Store {
 export const useGameStore = create<Store>((set) => ({
   game: createInitialState(),
   // 사운드는 항상 음소거 상태로 시작합니다.
-  ui: { muted: true, helpOpen: false, shopOpen: false, introOpen: false },
+  ui: { muted: true, helpOpen: false, shopOpen: false, introOpen: false, notebookOpen: false },
   dispatch: (action) => set((st) => ({ game: gameReducer(st.game, action) })),
   setUi: (patch) => set((st) => ({ ui: { ...st.ui, ...patch } })),
 }));

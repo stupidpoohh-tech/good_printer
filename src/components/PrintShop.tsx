@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
-import { MAX_COPIES, READY_LIMIT, SUPPLY_LIMIT, TONER_STOCK_LIMIT, TRAY_LIMIT, formatClock, paperName } from '../state/gameMachine';
+import { MAX_COPIES, SUPPLY_LIMIT, TONER_STOCK_LIMIT, formatClock, paperName, type Doc, type GameState } from '../state/gameMachine';
+import { tintHex } from '../data/tints';
+import { useNotebook } from '../utils/notebook';
+import { RewardPop, useCountUp } from './Rewards';
 import { DragLayer, useDrag, useDraggable } from './drag';
 import { create } from 'zustand';
 
@@ -11,7 +14,7 @@ import { CUSTOMERS } from '../data/orders';
 import { FORMS, MAIN_FORMS, getForm } from '../data/forms';
 import { GOOD_HALF, PAPER_DELIVERY, PAPER_PRICE, PERFECT_HALF, TONER_DELIVERY, TONER_PRICE, gaugePosition, lackingToner, paperCapacity, tonerUsage } from '../utils/scoring';
 import { formatWon } from '../utils/scoring';
-import type { JobKind, Order, Paper, TonerChannel } from '../types';
+import type { JobKind, Order, Paper, PrintSettings, TonerChannel } from '../types';
 
 export const ART = '/assets/print-shop.png';
 export const PETS = '/assets/shop-pets.png';
@@ -34,9 +37,10 @@ const CHANNELS: TonerChannel[] = ['c', 'm', 'y', 'k'];
 function ShiftDisplay(){
   const paid=useGame(g=>g.clock-g.resultShownAt<3.2?g.settlement:null);
   const notice=useGame(g=>g.notice);
+  const paidTint=useGame(g=>g.handoff?.order.id===paid?.orderId?g.handoff?.order.tint:undefined);
   const grade=paid?.tags.length?'error':paid?.perfect?'perfect':'good';
   if(paid) return <div key={paid.orderId} role="status" className={'shift-result '+grade}>
-    <b>#{paid.orderId} {grade==='error'?'실수!':grade==='perfect'?'PERFECT!':'GOOD!'}</b>
+    <b><OrderTag id={paid.orderId} tint={paidTint}/> {grade==='error'?'실수!':grade==='perfect'?'PERFECT!':'GOOD!'}</b>
     <span>{paid.net>=0?'+':''}{formatWon(paid.net)}</span>
     {paid.tags.length>0 && <small>{paid.tags.join(' · ')}</small>}
   </div>;
@@ -48,7 +52,8 @@ function TopLine() {
   const day = useGame((g) => g.day);
   const time = useGame((g) => formatClock(g.clock, g.dayLength));
   const closed = useGame((g) => g.closed);
-  const net = useGame((g) => g.revenue + g.tips - g.costs);
+  const net = useCountUp(useGame((g) => g.revenue + g.tips - g.costs));
+  const fresh = useNotebook((n) => n.freshCount);
   const dispatch = useGameStore((s) => s.dispatch);
   const muted = useGameStore((s) => s.ui.muted);
   const setUi = useGameStore((s) => s.setUi);
@@ -60,11 +65,15 @@ function TopLine() {
       </div>
       <div className="sales">
         <Coin />
-        <span key={net} className={'bump' + (net < 0 ? ' minus' : '')}>{money(net)}</span>
+        <span className={net < 0 ? 'minus' : ''}>{money(net)}</span>
       </div>
       <nav>
         <button aria-label={muted ? '사운드 켜기' : '음소거'} onClick={() => setUi({ muted: !muted })}>
           {muted ? '♩' : '♫'}
+        </button>
+        <button className={'notebook-btn' + (fresh ? ' has-new' : '')} aria-label={'사내 인물수첩' + (fresh ? ' · 새 기록 ' + fresh : '')} title="사내 인물수첩 (N)" onClick={() => setUi({ notebookOpen: true })}>
+          <NotebookIcon />
+          {fresh > 0 && <i aria-hidden="true">N</i>}
         </button>
         <button aria-label="일시정지" onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}>
           Ⅱ
@@ -131,6 +140,52 @@ function Sheet({ lines = 4, stapled = false }: { lines?: number; stapled?: boole
   );
 }
 
+/** 주문 색 인덱스 스티커 + 번호 (색만으로 구분하지 않도록 늘 번호와 함께) */
+export function OrderTag({ id, tint, className = '' }: { id: number; tint?: number; className?: string }) {
+  return (
+    <span className={'otag ' + className} style={{ '--tint': tintHex(tint) } as React.CSSProperties}>
+      #{id}
+    </span>
+  );
+}
+
+/**
+ * 출력된 서류 묶음: 흰 종이·겹친 윤곽선·본문 줄·색 인덱스 스티커·번호.
+ * 부수가 많을수록 두꺼워지고, 찍었으면 왼쪽 위에 철심.
+ */
+export function DocStack({ order, job, stapled = false }: { order: Order; job?: PrintSettings; stapled?: boolean }) {
+  const copies = job?.copies ?? order.copies;
+  const layers = Math.min(4, 1 + Math.floor((copies - 1) / 3));
+  return (
+    <span className="doc-stack" style={{ '--tint': tintHex(order.tint) } as React.CSSProperties}>
+      <svg aria-hidden="true" viewBox="0 0 44 54" shapeRendering="crispEdges">
+        {Array.from({ length: layers - 1 }, (_, i) => {
+          const o = (layers - 1 - i) * 2.5;
+          return <path key={i} d={`M${2 + o} ${2 + o}h28l6 6v36h-34z`} fill="white" stroke="#111" strokeWidth="2" />;
+        })}
+        <path d="M2 2h28l6 6v36H2z" fill="white" stroke="#111" strokeWidth="2" />
+        <path d="M30 2v6h6" fill="none" stroke="#111" strokeWidth="2" />
+        {[13, 18, 23, 28, 33].map((y, i) => (
+          <rect key={y} x="7" y={y} width={i % 2 ? 16 : 22} height="2" fill="#111" />
+        ))}
+        <rect className="index" x="33" y="13" width="9" height="11" stroke="#111" strokeWidth="2" />
+        {stapled && <path d="M4 9l8-5" stroke="#111" strokeWidth="3" />}
+      </svg>
+      <b>#{order.id}</b>
+    </span>
+  );
+}
+
+function NotebookIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" shapeRendering="crispEdges">
+      <path d="M5 2h12v16H5z" fill="white" stroke="currentColor" strokeWidth="2" />
+      <path d="M2 5h5M2 10h5M2 15h5" stroke="currentColor" strokeWidth="2" />
+      <path d="M9 6h5M9 9h5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
 /** 노란 동전 */
 export function Coin() {
   return (
@@ -171,65 +226,72 @@ function Ream({ paper }: { paper: Paper }) {
 
 const kindName = (o: Order) => (o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사 ' + o.copies + '부' : getForm(o.formId).name + ' ' + o.copies + '부');
 
+type StepState = 'done' | 'doing' | 'todo';
+/** 주문서 체크리스트: 요구 사항이 아니라 '실제로 한 일'로만 체크. 정답을 알려 주지 않음 */
+function stepsOf(o: Order, g: Pick<GameState, 'printing' | 'docs' | 'glass' | 'held'>): { label: string; state: StepState }[] {
+  const doc = g.docs.find((d) => d.order.id === o.id);
+  const printing = g.printing?.id === o.id;
+  const out: { label: string; state: StepState }[] = [];
+  if (o.kind !== 'print')
+    out.push({ label: '원본', state: doc || printing || g.glass === o.id ? 'done' : g.held === o.id ? 'doing' : 'todo' });
+  out.push({ label: o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사' : '출력', state: doc ? 'done' : printing ? 'doing' : 'todo' });
+  if (o.staple) out.push({ label: '스테이플', state: doc?.staple ? 'done' : doc?.at === 'stapler' ? 'doing' : 'todo' });
+  out.push({ label: '전달', state: doc && (doc.at === 'counter' || (!o.staple && doc.at === 'outlet') || doc.staple) ? 'doing' : 'todo' });
+  return out;
+}
+
 function Tickets() {
   const active = useGame((g) => g.active);
   const queue = useGame((g) => g.queue);
   const drafts = useGame((g) => g.drafts);
   const dispatch = useGameStore((s) => s.dispatch);
-  const tray = useGame((g) => g.tray);
-  const ready = useGame((g) => g.ready);
+  const docs = useGame((g) => g.docs);
   const printing = useGame((g) => g.printing);
+  const glass = useGame((g) => g.glass);
+  const held = useGame((g) => g.held);
   const fault = useGame((g) => g.fault);
-  const work = [...ready.map((r) => r.order), ...tray.map((w) => w.order)];
+  const work = docs.map((r) => r.order);
   if (printing) work.push(printing);
   const orders = [...work, ...(active ? [active] : []), ...queue].sort((a, b) => a.id - b.id);
   return (
     <div className={'slips' + (orders.length > 5 ? ' crowded' : '')} aria-label="주문서">
       {!orders.length && <span>주문서가 여기에 쌓여요</span>}
       {orders.map((o) => {
-        const isReady = ready.some((r) => r.order.id === o.id);
-        const status = isReady
-          ? '건네주기'
-          : printing?.id === o.id
-            ? fault
-              ? '멈춤'
-              : o.kind === 'scan'
-                ? '스캔 중'
-                : '작업 중'
-            : tray[0]?.order.id === o.id
-              ? '제본하기'
-              : work.some((w) => w.id === o.id)
-                ? '제본 대기'
-                : '';
+        const inWork = work.some((w) => w.id === o.id);
+        const steps = stepsOf(o, { printing, docs, glass, held });
+        const stalled = printing?.id === o.id && !!fault;
         const urgent = o.urgent || o.patience < 9;
-        const label = '주문서 ' + o.id + '번 ' + o.tags.join(' ') + ' ' + status;
+        const label = '주문서 ' + o.id + '번 ' + o.tags.join(' ') + ' · ' + steps.map((st) => st.label + (st.state === 'done' ? ' 완료' : st.state === 'doing' ? ' 진행 중' : '')).join(', ');
         return (
           <button
             key={o.id}
-            className={status ? 'in-work' + (isReady ? ' is-ready' : '') : urgent ? 'hurry' : ''}
-            disabled={!!status}
+            className={(inWork ? 'in-work' : '') + (urgent ? ' hurry' : '')}
+            aria-disabled={inWork}
             aria-pressed={active?.id === o.id}
-            aria-label={label.trim()}
+            aria-label={label}
             title={label}
-            onClick={() => dispatch({ type: 'PICK', id: o.id })}
+            style={{ '--tint': tintHex(o.tint) } as React.CSSProperties}
+            onClick={() => !inWork && dispatch({ type: 'PICK', id: o.id })}
           >
-            <b>
-              <Pet order={o} waiting={!status} />#{o.id} {status ? '' : o.urgent ? '긴급' : o.revised ? '변경' : drafts[o.id]?.formId ? '✎' : ''}
+            <b className="tab">
+              <Pet order={o} waiting={!inWork} />#{o.id} {o.urgent ? '긴급' : o.revised ? '변경' : !inWork && drafts[o.id]?.formId ? '✎' : ''}
             </b>
             <strong>{kindName(o)}</strong>
-            {status ? (
-              <em className={tray[0]?.order.id === o.id || isReady ? 'bind-now' : ''}>{status}</em>
-            ) : (
-              <>
-                <small>
-                  {o.tags
-                    .slice(o.kind === 'scan' ? 1 : 2)
-                    .map((t) => (t === '스테이플' ? '제본' : t === '특수용지' ? '특수' : t))
-                    .join(' ') || '흑백 단면'}
-                </small>
-                <i style={{ width: Math.max(0, o.patience / o.patienceMax) * 100 + '%' }} />
-              </>
-            )}
+            <small>
+              {o.tags
+                .slice(o.kind === 'scan' ? 1 : 2)
+                .filter((t) => t !== '스테이플')
+                .map((t) => (t === '특수용지' ? '특수' : t))
+                .join(' ') || '흑백 단면'}
+            </small>
+            <ol className="steps">
+              {steps.map((st) => (
+                <li key={st.label} className={st.state + (stalled && st.state === 'doing' ? ' stalled' : '')}>
+                  {st.label}
+                </li>
+              ))}
+            </ol>
+            <i style={{ width: Math.max(0, o.patience / o.patienceMax) * 100 + '%' }} />
           </button>
         );
       })}
@@ -237,16 +299,26 @@ function Tickets() {
   );
 }
 
-/** 카운터 위 완성품: 끌어서 손님에게 건네줌 */
-function ReadyDoc({order,stapled,selected,pick}:{order:Order;stapled:boolean;selected:boolean;pick:()=>void}){
-  const id=order.id;
-  const {lifted,bind}=useDraggable({kind:'doc',id},<span className="held-sheet"><Sheet stapled={stapled}/><b>#{id}</b></span>,[56,66]);
-  return <button type="button" className={'ready-doc'+(lifted?' lifted':'')} aria-pressed={selected}
-    aria-label={'완성품 #'+id+' · '+order.customer.name+'에게 건네기'} {...bind}
-    onClick={()=>{if(!useDrag.getState().ghost)pick()}}>
-    <span className="pile"><Sheet/><Sheet stapled={stapled}/></span>
-    <b>#{id} ↓</b>
-  </button>;
+/** 끌 수 있는 서류 묶음 (배출구·스테이플러·카운터 어디서든 같은 규칙) */
+function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: Doc; className?: string; selected?: boolean; onTap?: () => void }) {
+  const id = doc.order.id;
+  const stack = <DocStack order={doc.order} job={doc.job} stapled={!!doc.staple} />;
+  const { lifted, bind } = useDraggable({ kind: 'doc', id }, stack, [60, 72]);
+  const where = doc.at === 'outlet' ? '배출구' : doc.at === 'stapler' ? '스테이플러' : '카운터';
+  return (
+    <button
+      type="button"
+      className={'doc-item ' + className + (lifted ? ' lifted' : '')}
+      aria-pressed={selected}
+      aria-label={where + '의 #' + id + ' 서류 · ' + doc.order.customer.name + (doc.staple ? ' · 철심 찍음' : '') + ' · 끌어서 옮기기'}
+      {...bind}
+      onClick={() => {
+        if (!useDrag.getState().ghost) onTap?.();
+      }}
+    >
+      {stack}
+    </button>
+  );
 }
 
 function OriginalOffer({ id }: { id: number }) {
@@ -280,16 +352,16 @@ function Counter() {
 
 
   const printing = useGame((g) => g.printing);
-  const tray = useGame((g) => g.tray);
-  const ready = useGame((g) => g.ready);
+  const docs = useGame((g) => g.docs);
+  const meetFx = useGame((g) => g.fx.filter((f) => f.kind === 'meet').slice(-1)[0]);
 
   const held=useGame(g=>g.held);
   const glass=useGame(g=>g.glass);
   const greeting=!!order && order.greet>0;
   const [chosen,choose]=useState<number|null>(null);
   const lifted=useDrag(d=>d.lifted);
-  const selected=ready.find(r=>lifted ? lifted==='doc'+r.order.id : chosen===r.order.id)?.order.id;
-  const work=[...ready.map(r=>r.order),...tray.map(w=>w.order),...(printing?[printing]:[])];
+  const selected=docs.find(r=>lifted ? lifted==='doc'+r.order.id : chosen===r.order.id)?.order.id;
+  const work=[...docs.map(r=>r.order),...(printing?[printing]:[])];
   const leaving=handoff && (handoff.result.walkout || !work.some(o=>o.bay===handoff.order.bay)) ? handoff.order : null;
   const people=[...waiting,...(order?[order]:[]),...work,...(leaving?[leaving]:[])];
 
@@ -298,7 +370,7 @@ function Counter() {
     bubble = (
       <>
         <small>
-          #{order.id} · {order.customer.name} {order.customer.role}
+          <OrderTag id={order.id} tint={order.tint} /> {order.customer.name} {order.customer.role}
         </small>
         <b className="line">{order.chat}</b>
         <span className="next-mark">▼</span>
@@ -308,7 +380,7 @@ function Counter() {
     bubble = (
       <>
         <small>
-          #{order.id} · {order.customer.name} {order.urgent ? ' · 긴급 +500원' : order.revised ? ' · 부수 변경' : ''}
+          <OrderTag id={order.id} tint={order.tint} /> {order.customer.name} {order.urgent ? ' · 긴급 +500원' : order.revised ? ' · 부수 변경' : ''}
         </small>
         <b>{order.speech}</b>
         <div className="shop-tags">
@@ -350,12 +422,13 @@ function Counter() {
             </div>
             <SupplyShelf />
             {handoff && !handoff.result.walkout && <div className="thank-you" role="status">#{handoff.order.id} {handoff.line}</div>}
+            {handoff && <RewardPop key={'pay-'+handoff.order.id} handoff={handoff}/>}
             <div className="visitors">
               {people.map(o=>{
                 const id=o.id;
                 const queueIndex=waiting.findIndex(w=>w.id===id);
                 const receipt=o.bay!==undefined;
-                const done=ready.some(r=>r.order.id===id);
+                const done=docs.some(r=>r.order.id===id);
                 const exiting=leaving===o;
                 const center = exiting && !receipt ? 7 : o.bay !== undefined ? 66.5 + 13*o.bay : queueIndex >= 0 ? 34 - 9.5*queueIndex : 50;
                 const owner=glass===id && printing?.id!==id;
@@ -375,17 +448,19 @@ function Counter() {
                     else if(o===order && greeting)dispatch({type:'SKIP_GREET'});
                   }}>
                   <Pet order={o} waiting={!exiting && (!receipt || done)}/>
-                  {o!==order && !exiting && <b>{o.patience<9?'! ':''}#{id}</b>}
-                  {exiting && receipt && <span className="carried"><Sheet stapled={!!handoff?.result.staple}/></span>}
+                  {!exiting && <b className="otag" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>{o.patience<9?'! ':''}#{id}</b>}
+                  {meetFx && meetFx.who===o.customer.id && o===order && <MeetBurst key={meetFx.id}/>}
+                  {exiting && receipt && !handoff?.result.walkout && <span className="carried"><DocStack order={o} stapled={!!handoff?.result.staple}/></span>}
                 </button>;
               })}
             </div>
             {work.map(o=>{
-              const item=ready.find(r=>r.order.id===o.id);
-              return <div key={o.id} className="desk-place" style={{left:(66.5+13*o.bay!)+'%'}}>
-                {item?<ReadyDoc order={o} stapled={!!item.staple} selected={selected===o.id}
-                  pick={()=>choose(chosen===o.id?null:o.id)}/>:
-                  <span>{printing?.id===o.id?'작업 중':'제본'}</span>}
+              const item=docs.find(r=>r.order.id===o.id);
+              const here=item?.at==='counter';
+              return <div key={o.id} className="desk-place" style={{left:(66.5+13*o.bay!)+'%'}} data-drop={here?undefined:'bay-'+o.id}>
+                {here?<DraggableDoc doc={item} selected={selected===o.id}
+                  onTap={()=>choose(chosen===o.id?null:o.id)}/>:
+                  <span>{!item?'인쇄 중':item.at==='stapler'?'스테이플러':'배출구'}</span>}
               </div>;
             })}
             {order?.original==='customer' && <OriginalOffer key={'orig-'+order.id} id={order.id}/>}
@@ -574,7 +649,9 @@ function SupplyMenu({ close }: { close: () => void }) {
 function Controls() {
   const s = useGame((g) => g.settings);
   const busy = useGame((g) => !!g.spool);
-  const full = useGame((g) => g.tray.length >= TRAY_LIMIT || g.tray.length + g.ready.length >= READY_LIMIT);
+  const outletFull = useGame((g) => g.docs.some((d) => d.at === 'outlet'));
+  const waitHand = useGame((g) => g.level === 2 && g.docs.length > 0);
+  const full = useGame((g) => g.docs.length >= 3) || outletFull || waitHand;
   const active = useGame((g) => g.active);
   const glass = useGame((g) => g.glass);
   const dispatch = useGameStore((st) => st.dispatch);
@@ -640,13 +717,14 @@ function Controls() {
       <div className="run-row">
         <Cartridges />
         <button className="readout" aria-label="설정 초기화" title="설정 초기화 (R)" onClick={() => dispatch({ type: 'RESET_SETTINGS' })}>
+          {active && <OrderTag id={active.id} tint={active.tint} className="configuring" />}
           {readout} ↺
         </button>
         <button className="print-now" disabled={!canPrint} onClick={() => dispatch({ type: 'PRINT' })}>
           <svg aria-hidden="true" viewBox="0 0 28 26" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
             <path d="M6 9V2H22V9M6 20H2V9H26V20H22M6 15H22V24H6ZM9 19H19" />
           </svg>
-          {busy ? '작업 중' : full ? '제본·전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
+          {busy ? '작업 중' : outletFull ? '배출구 먼저' : full ? '전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
         </button>
       </div>
     </section>
@@ -658,18 +736,23 @@ function PrinterStatus() {
   const printing = useGame((g) => g.printing);
   const job = useGame((g) => g.job);
   const fault = useGame((g) => g.fault);
+  const blocked = useGame((g) => g.ejectWaiting);
   const dispatch = useGameStore((s) => s.dispatch);
   if (!spool || !printing || !job) return null;
   return (
-    <div className={'press-progress ' + (fault ? 'jammed' : '')} role="status">
-      {fault === 'jam' ? (
+    <div className={'press-progress ' + (fault || blocked ? 'jammed' : '')} role="status">
+      {blocked ? (
+        <div className="need-paper">
+          <OrderTag id={printing.id} tint={printing.tint} /> 출력 완료 · 배출구를 비워 주세요 ↓
+        </div>
+      ) : fault === 'jam' ? (
         <button onClick={() => dispatch({ type: 'FIX', fault })}>용지 걸림!  ↗ 눌러서 종이 빼기</button>
       ) : fault === 'paper' ? (
         <div className="need-paper">{paperName(job.paper)} 용지 없음 · 용지 묶음을 급지대로 끌어 주세요 ↓</div>
       ) : (
         <>
           <b>
-            #{printing.id} {job.mode === 'scan' ? '스캔' : job.mode === 'copy' ? '복사' : '인쇄'} 중 · {(spool.duration - spool.elapsed).toFixed(1)}초
+            <OrderTag id={printing.id} tint={printing.tint} /> {job.mode === 'scan' ? '스캔' : job.mode === 'copy' ? '복사' : '인쇄'} 중 · {(spool.duration - spool.elapsed).toFixed(1)}초
           </b>
           <div>
             <i style={{ width: (100 * spool.elapsed) / spool.duration + '%' }} />
@@ -738,7 +821,8 @@ function MachineLid(){
 function PaperFeed() {
   const spool = useGame((g) => g.spool);
   const fault = useGame((g) => g.fault);
-  const tray = useGame((g) => g.tray);
+  const outlet = useGame((g) => g.docs.find((d) => d.at === 'outlet') ?? null);
+  const tint = useGame((g) => g.printing?.tint);
   // The simulation clock stops during a jam, pause or refill.
   const sheets = spool?.sheets ?? 0;
   const count = spool && sheets ? (sheets * spool.elapsed) / spool.duration : 0;
@@ -746,8 +830,9 @@ function PaperFeed() {
   const step=Math.floor(progress*14)/14;
   const flex=Math.round(Math.sin(step*Math.PI)*10);
   const drop=progress===1?Math.floor((count%1-.85)*46):0;
-  const stack = Math.min(5, tray.reduce((n,w)=>n+w.job.copies,0) + Math.floor(count));
-  const feeding = !!spool && sheets > 0 && fault !== 'paper';
+  // 쌓인 장수만큼 두께가 늘어남 (레이어는 최대 5장만 재사용)
+  const stack = outlet ? 0 : Math.min(5, Math.ceil(Math.floor(count) / Math.max(1, sheets / 5)));
+  const feeding = !!spool && sheets > 0 && fault !== 'paper' && !outlet;
   return (
     <div className="slot">
       <svg aria-hidden="true" viewBox="0 0 200 130" className="feed">
@@ -762,16 +847,13 @@ function PaperFeed() {
             <g transform={'translate(0 ' + (feeding ? Math.round((step - 1) * 84)+drop : 0) + ')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
               <path d={'M37 -4H164L141 81Q74 '+(81+flex)+' 9 81Z'} fill="white" stroke="#111" strokeWidth="4" />
               <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4" />
+              {tint !== undefined && <path d="M142 2H160L156 18H138Z" fill={tintHex(tint)} stroke="#111" strokeWidth="3" />}
             </g>
           )}
         </svg>
       </svg>
-      {tray.length > 0 && (
-        <span className="bound-number">
-          #{tray[0].order.id} 제본 · {tray.length}건
-        </span>
-      )}
-      {!tray.length && feeding && (
+      {outlet && <DraggableDoc doc={outlet} className="at-outlet" />}
+      {!outlet && feeding && (
         <span className="bound-number">
           {Math.min(sheets, Math.floor(count) + 1)} / {sheets}장
         </span>
@@ -793,17 +875,19 @@ function BindingFeedback(){
   const grade=event.kind.slice(7);
   return <span key={event.id} className={'stamp-effect '+grade} role="status">
     {grade!=='miss' && <span className="punched"><Sheet stapled/></span>}
+    {grade==='perfect' && [0,1,2,3,4].map(i=><i key={i} className={'star s'+i} aria-hidden="true"/>)}
     <b>{grade.toUpperCase()}!</b>
   </span>;
 }
 
 function Output() {
   const pins = useGame((g) => g.pins);
-  const staple = useGame((g) => g.staple);
+  const gauge = useGame((g) => g.gauge);
+  const onStapler = useGame((g) => g.docs.find((d) => d.at === 'stapler') ?? null);
   const finisher = useGame((g) => g.upgrades.finisher);
   const dispatch = useGameStore((s) => s.dispatch);
-  const on = !!staple && pins > 0;
-  const pos = on ? gaugePosition(staple.t, staple.speed) : 0.57;
+  const on = !!gauge && pins > 0 && !!onStapler && !onStapler.staple;
+  const pos = on ? gaugePosition(gauge.t, gauge.speed) : 0.57;
   const point = (t: number, r: number) => {
     const a = (t - 0.5) * 1.96;
     return [150 + Math.sin(a) * r, 182 - Math.cos(a) * r].join(' ');
@@ -811,51 +895,56 @@ function Output() {
   const shape = (left: number, right: number) =>
     'M' + point(left, 142) + ' A142 142 0 0 1 ' + point(right, 142) + ' L' + point(right, 119) + ' A119 119 0 0 0 ' + point(left, 119) + 'Z';
   const hit = () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
+  const canHit = on || (!pins && !!onStapler);
   return (
-    <button
-      className={'shop-output ' + (on ? 'strike' : '')}
-      disabled={!on && pins > 0}
-      aria-label={pins ? '스테이플 찍기' : '제본심 보충'}
-      onPointerDown={(e) => {
-        if (on || !pins) {
-          e.preventDefault();
-          hit();
-        }
-      }}
-      onClick={(e) => {
-        if (!e.detail) hit();
-      }}
-    >
+    <div className={'shop-output ' + (on ? 'strike' : '')}>
       <PaperFeed />
-      <BindingFeedback/>
-      <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
-        <g textAnchor="middle" fontSize="22" fontWeight="900" stroke="white" strokeWidth="5" paintOrder="stroke">
-          <text x="43" y="48" fill="#0a8fd0">GOOD</text>
-          <text x="150" y="28" fill="#00a866">PERFECT</text>
-          <text x="257" y="48" fill="#0a8fd0">GOOD</text>
-        </g>
-        <g stroke="#111" strokeWidth="4">
-          <path d={shape(0, 1)} fill={on ? '#ffd9dd' : '#f4f4f4'} />
-          <path d={shape(0.5 - GOOD_HALF, 0.5 + GOOD_HALF)} fill={on ? '#00b7ff' : '#bfeaff'} />
-          <path d={shape(0.5 - PERFECT_HALF, 0.5 + PERFECT_HALF)} fill={on ? '#00DC84' : '#b8f3da'} />
-        </g>
-        <g stroke="black" strokeWidth="5" fill="none" transform={'rotate(' + (pos - 0.5) * 112.3 + ' 150 182)'}>
-          <path d="M150 151V72M140 84L150 72L160 84" />
-          <circle fill="black" cx="150" cy="151" r="4" />
-        </g>
-      </svg>
-      <div className="stapler">
-        <svg viewBox="0 0 130 86" aria-hidden="true" stroke="#111" strokeWidth="5" fill="white" strokeLinejoin="round">
-          <path d="M6 69H121V80H6ZM86 52H117V69H86Z"/>
-          <g className="stamp-arm">
-            <path d="M14 28L113 50V64L14 39Z"/>
-            <path d="M9 11H23V7L94 21L111 29L121 40V55L5 29V18H9Z"/>
-            <path d="M15 32V47H23V35" fill="#111"/>
+      <button
+        className="staple-zone"
+        data-drop="stapler"
+        disabled={!canHit}
+        aria-label={!pins ? '스테이플러 심 보충' : onStapler ? '#' + onStapler.order.id + ' 서류에 스테이플 찍기' : '스테이플러 · 서류를 끌어다 놓기'}
+        onPointerDown={(e) => {
+          if (canHit) {
+            e.preventDefault();
+            hit();
+          }
+        }}
+        onClick={(e) => {
+          if (!e.detail && canHit) hit();
+        }}
+      >
+        <BindingFeedback />
+        <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
+          <g textAnchor="middle" fontSize="22" fontWeight="900" stroke="white" strokeWidth="5" paintOrder="stroke">
+            <text x="43" y="48" fill="#0a8fd0">GOOD</text>
+            <text x="150" y="28" fill="#00a866">PERFECT</text>
+            <text x="257" y="48" fill="#0a8fd0">GOOD</text>
+          </g>
+          <g stroke="#111" strokeWidth="4">
+            <path d={shape(0, 1)} fill={on ? '#ffd9dd' : '#f4f4f4'} />
+            <path d={shape(0.5 - GOOD_HALF, 0.5 + GOOD_HALF)} fill={on ? '#00b7ff' : '#bfeaff'} />
+            <path d={shape(0.5 - PERFECT_HALF, 0.5 + PERFECT_HALF)} fill={on ? '#00DC84' : '#b8f3da'} />
+          </g>
+          <g stroke="black" strokeWidth="5" fill="none" transform={'rotate(' + (pos - 0.5) * 112.3 + ' 150 182)'}>
+            <path d="M150 151V72M140 84L150 72L160 84" />
+            <circle fill="black" cx="150" cy="151" r="4" />
           </g>
         </svg>
-        <span>{!pins ? '심 보충!' : on ? '지금 콕!' : finisher ? 'AUTO' : 'SPACE'}</span>
-      </div>
-    </button>
+        <div className="stapler">
+          <svg viewBox="0 0 130 86" aria-hidden="true" stroke="#111" strokeWidth="5" fill="white" strokeLinejoin="round">
+            <path d="M6 69H121V80H6ZM86 52H117V69H86Z" />
+            <g className="stamp-arm">
+              <path d="M14 28L113 50V64L14 39Z" />
+              <path d="M9 11H23V7L94 21L111 29L121 40V55L5 29V18H9Z" />
+              <path d="M15 32V47H23V35" fill="#111" />
+            </g>
+          </svg>
+          <span>{!pins ? '심 보충!' : on ? '지금 콕!' : onStapler ? '완료' : finisher ? 'AUTO' : '놓는 곳'}</span>
+        </div>
+      </button>
+      {onStapler && <DraggableDoc doc={onStapler} className="on-stapler" onTap={() => on && hit()} />}
+    </div>
   );
 }
 
@@ -930,6 +1019,20 @@ function SupplyShelf(){
       <button className="rack-order" aria-expanded={open} aria-label="선반에서 소모품 주문" onClick={()=>setSupplyMenu(!open)}>+ 주문</button>
     </div>
   </section>;
+}
+
+/** 처음 만난 직원 곁의 반짝임 + NEW */
+function MeetBurst() {
+  const first = useNotebook((n) => n.lastMeet?.first);
+  if (!first) return null;
+  return (
+    <span className="meet-burst" aria-hidden="true">
+      <i className="spark a" />
+      <i className="spark b" />
+      <i className="spark c" />
+      <em>NEW</em>
+    </span>
+  );
 }
 
 function OrderWindow(){

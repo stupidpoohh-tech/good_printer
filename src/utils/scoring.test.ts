@@ -5,6 +5,7 @@ import type { Order, PrintSettings } from '../types';
 
 const order = (patch: Partial<Order> = {}): Order => ({
   id: 1,
+  tint: 0,
   kind: 'print',
   chat: '',
   greet: 0,

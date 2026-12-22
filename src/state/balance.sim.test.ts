@@ -13,11 +13,15 @@ function playDay(day: number, thinkTime: number) {
       s = gameReducer(s, { type: 'REFILL_PAPER', paper });
     }
     if (!s.pins) s = gameReducer(s, { type: 'RELOAD_PINS' });
-    if (s.ready.length) s = gameReducer(s, { type: 'HANDOFF' });
+    // 배출구 → (필요하면) 스테이플러 → 손님
+    const out = s.docs.find((d) => d.at === 'outlet');
+    if (out && out.order.staple && !s.docs.some((d) => d.at === 'stapler')) s = gameReducer(s, { type: 'MOVE_DOC', id: out.order.id, to: 'stapler' });
+    const done = s.docs.find((d) => !d.order.staple || d.staple);
+    if (done) s = gameReducer(s, { type: 'HANDOFF', id: done.order.id });
     if (s.active && s.active.greet > 0) s = gameReducer(s, { type: 'SKIP_GREET' });
     if (s.active) {
       waited += 0.1;
-      if (waited >= thinkTime && !s.spool && s.tray.length < 3) {
+      if (waited >= thinkTime && !s.spool && !s.docs.some((d) => d.at === 'outlet')) {
         const o = s.active;
         if (o.kind === 'print') s = gameReducer(s, { type: 'SELECT_FORM', formId: o.formId });
         else {
@@ -40,15 +44,15 @@ function playDay(day: number, thinkTime: number) {
         if (s.spool) waited = 0;
       }
     }
-    if (s.staple && s.staple.t > 0.45 / s.staple.speed) s = gameReducer(s, { type: 'STAPLE_HIT' });
+    if (s.gauge && s.gauge.t > 0.45 / s.gauge.speed) s = gameReducer(s, { type: 'STAPLE_HIT' });
     s = gameReducer(s, { type: 'TICK', dt: 0.1 });
   }
   return s.dayResult!;
 }
 
 it.skipIf(!import.meta.env.VITE_SIM)('balance', () => {
-  for (const day of [1, 2, 3, 5]) for (const think of [3, 6, 10]) {
+  for (const day of [1, 2, 3, 4, 5, 6]) for (const think of [3, 6, 10]) {
     const r = playDay(day, think);
-    console.log(`day${day} think${think}s net=${r.net} served=${r.stats.served} walk=${r.stats.walkouts} costs=${r.costs}`);
+    console.log(`day${day} think${think}s net=${r.net} served=${r.stats.served} walk=${r.stats.walkouts} perfect=${r.stats.perfect} costs=${r.costs}`);
   }
 });

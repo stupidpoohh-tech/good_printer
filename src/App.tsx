@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useGame, useGameStore } from './state/store';
-import { useFxSounds, useGameLoop, useKeyboard } from './state/hooks';
+import { useFxSounds, useGameLoop, useKeyboard, useNotebookSync } from './state/hooks';
 import { LayoutContext, useStageLayout } from './state/layout';
 import { ART, PETS, PrintShop } from './components/PrintShop';
 import { Intro, Workshop } from './components/Office';
@@ -11,6 +11,8 @@ import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { getBestByDay, getUnlockedDay } from './utils/api';
 import { todayKey } from './utils/rng';
 import { formatWon } from './utils/scoring';
+import { visitCounts } from './utils/notebook';
+import { MeetToast, NotebookModal } from './components/Notebook';
 
 const SHORTCUTS: [string, string][] = [
   ['1 ~ 8', '서식 선택'],
@@ -21,7 +23,10 @@ const SHORTCUTS: [string, string][] = [
   ['− / + (Shift ±5)', '부수 조정'],
   ['R', '설정 기본값'],
   ['Enter', '인쇄 시작'],
-  ['Space', '스테이플 · 건네주기'],
+  ['Space', '스테이플 찍기'],
+  ['S', '배출구 서류 → 스테이플러'],
+  ['D', '서류 → 카운터'],
+  ['N', '사내 인물수첩'],
   ['G', '원본 올리기 · 건네주기'],
   ['F', '급지대 채우기'],
   ['P / Esc', '일시정지'],
@@ -48,7 +53,8 @@ function HelpModal() {
         <ul className="mt-4 list-disc space-y-1 pl-5 text-[13px] text-ink-soft">
           <li>가운데 손님이 주문하고 오른쪽에서 기다려요. 말풍선을 누르면 바로 넘어갑니다. 주문서나 동물을 누르면 순서를 바꿀 수 있어요.</li>
           <li>복사·스캔은 손님이 내민 원본을 끌어서 복합기 위 스캐너에 놓은 뒤, 작업 종류를 맞추고 시작하세요.</li>
-          <li>카운터 위 서류를 아래의 같은 번호 손님에게 끌어 주세요. 서류와 손님을 차례로 눌러도 됩니다. 제본이 필요한 건 바늘이 가운데 올 때 배출구를 누르세요.</li>
+          <li>출력물은 모두 배출구로 나와요. 찍어야 하는 서류는 스테이플러로 끌어 놓고 바늘이 가운데 올 때 누르고, 아니면 바로 같은 번호 손님에게 끌어 주세요. 찍을지 말지는 주문서를 보고 직접 판단해요.</li>
+          <li>배출구에는 한 묶음만 놓여요. 배출구가 차 있으면 다음 인쇄를 시작할 수 없어요. 카운터 수령 자리는 최대 세 곳이에요.</li>
           <li>토너·용지는 인턴 옆 선반의 「+ 주문」 또는 CMYK를 누르면 주문할 수 있어요. 배송은 왼쪽 선반으로 옵니다. 토너 상자는 같은 색 칸으로, 용지 묶음은 같은 급지대로 끌어다 넣으세요.</li>
           <li>제안서는 대량으로 주문이 들어와요. +5로 다섯 부씩 더하거나 +/−를 꾹 눌러 조절하세요. 번 돈으로 퇴근 후 장비를 살 수 있어요.</li>
         </ul>
@@ -63,6 +69,7 @@ function HelpModal() {
 function PauseOverlay() {
   const paused = useGame((g) => g.paused);
   const dispatch = useGameStore((s) => s.dispatch);
+  const setUi = useGameStore((s) => s.setUi);
   if (!paused) return null;
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-night/45">
@@ -70,6 +77,9 @@ function PauseOverlay() {
         <div className="text-[26px] font-black">일시정지</div>
         <button className="btn btn-primary h-11 w-full" onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}>
           계속하기
+        </button>
+        <button className="btn h-10 w-full" onClick={() => setUi({ notebookOpen: true })}>
+          사내 인물수첩
         </button>
         <button className="btn h-10 w-full" onClick={() => dispatch({ type: 'QUIT_TO_TITLE' })}>
           타이틀로
@@ -88,7 +98,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
   const [day, setDay] = useState(unlocked);
   const [wallet, setWallet] = useState(() => loadCareer().wallet);
   const dateKey = todayKey();
-  const begin = () => dispatch({ type: 'START_DAY', day, dateKey, career: loadCareer() });
+  const begin = () => dispatch({ type: 'START_DAY', day, dateKey, career: loadCareer(), visits: visitCounts() });
   const start = () => {
     if (!ready) return;
     if (!introSeen()) setUi({ introOpen: true });
@@ -101,7 +111,7 @@ function TitleScreen({ ready }: { ready: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const u = useGameStore.getState().ui;
-      if (e.key === 'Enter' && useGameStore.getState().game.phase === 'TITLE' && !u.helpOpen && !u.shopOpen && !u.introOpen && !(e.target instanceof HTMLButtonElement)) start();
+      if (e.key === 'Enter' && useGameStore.getState().game.phase === 'TITLE' && !u.helpOpen && !u.shopOpen && !u.introOpen && !u.notebookOpen && !(e.target instanceof HTMLButtonElement)) start();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -145,6 +155,10 @@ function TitleScreen({ ready }: { ready: boolean }) {
           <button className="underline" onClick={() => setUi({ helpOpen: true })}>
             게임 방법
           </button>
+          ·
+          <button className="underline" onClick={() => setUi({ notebookOpen: true })}>
+            사내 인물수첩
+          </button>
         </div>
       </div>
       {ui.introOpen && (
@@ -174,6 +188,7 @@ export function App() {
   useGameLoop();
   useKeyboard();
   useFxSounds();
+  useNotebookSync();
   useCareerSaver();
   const stage = useStageLayout();
   const mobile = stage.mode === 'mobile';
@@ -202,6 +217,8 @@ export function App() {
           {phase === 'TITLE' && <TitleScreen ready={ready} />}
           {phase === 'DAY_END' && <DayEndModal onNext={actions.next} onRetry={actions.retry} onTitle={actions.title} />}
           <PauseOverlay />
+          <MeetToast />
+          <NotebookModal />
           <HelpModal />
           <Workshop />
         </div>

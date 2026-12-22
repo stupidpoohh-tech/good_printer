@@ -61,13 +61,24 @@ class SoundEngine {
     src.start(t0);
   }
 
-  play(kind: FxKind) {
+  private last: Partial<Record<string, number>> = {};
+
+  play(kind: FxKind | 'press' | 'flip') {
     if (this.muted) return;
     if (!this.ensure()) return;
+    // 같은 소리가 한꺼번에 겹치지 않게 짧게 거름
+    const now = performance.now();
+    if (now - (this.last[kind] ?? -1e9) < 45) return;
+    this.last[kind] = now;
     switch (kind) {
+      case 'press': this.noise(.025, 0, .28, 4200); this.tone(1900, .02, 'square', 0, .05); break;
+      case 'flip': this.noise(.16, 0, .22, 2600); this.noise(.1, .1, .12, 5200); break;
+      case 'pick': this.noise(.09, 0, .2, 5200); this.noise(.12, .07, .14, 2400); break;
+      case 'meet': [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, .11, 'triangle', i * .065, .2)); break;
+      case 'unlock': this.tone(784, .1, 'square', 0, .14); this.tone(1175, .18, 'square', .1, .14); break;
       case 'leaf': this.noise(.13,0,.26,3800); this.noise(.09,.07,.15,1500); break;
       case 'roller': this.noise(.08,0,.13,760); this.noise(.07,.09,.12,2100); break;
-      case 'click': this.tone(880, 0.05, 'square', 0, 0.12); break;
+      case 'click': this.noise(.022, 0, .3, 4200); this.tone(1700, .025, 'square', .005, .07); this.noise(.02, .055, .14, 2600); break;
       case 'deny': this.tone(220, 0.12, 'square', 0, 0.2); this.tone(180, 0.14, 'square', 0.1, 0.2); break;
       case 'arrive': this.tone(988, 0.12, 'sine', 0, 0.3); this.tone(1319, 0.2, 'sine', 0.1, 0.3); break;
       case 'print': this.tone(1047,.075,'sine',0,.2); this.noise(.16,.07,.19,740); this.tone(140, 0.6, 'sawtooth', 0, 0.06); break;

@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { useGameStore } from '../state/store';
 import { paperName } from '../state/gameMachine';
 import type { Paper, TonerChannel } from '../types';
+import { sound } from '../utils/sound';
 
 /** 끌 수 있는 물건 */
 export type DragPayload =
@@ -26,8 +27,10 @@ function accepts(p: DragPayload, target: string): boolean {
     case 'held':
       return target === 'glass';
     case 'glass':
+      return target === 'owner-' + p.id;
     case 'doc':
-      return target === (p.kind === 'glass' ? 'owner-' : 'pickup-') + p.id;
+      // 서류는 같은 번호 손님·같은 번호 수령 자리·스테이플러로
+      return target === 'pickup-' + p.id || target === 'bay-' + p.id || target === 'stapler';
     case 'toner':
       return target === 'toner-' + p.ch;
     case 'paper':
@@ -45,6 +48,8 @@ function drop(p: DragPayload, target:string): void {
     case 'glass':
       return dispatch({ type: 'RETURN_ORIGINAL' });
     case 'doc':
+      if (target === 'stapler') return dispatch({ type: 'MOVE_DOC', id: p.id, to: 'stapler' });
+      if (target.startsWith('bay-')) return dispatch({ type: 'MOVE_DOC', id: p.id, to: 'counter' });
       return dispatch({ type: 'HANDOFF', id: p.id, recipient: Number(target.slice(7)) });
     case 'toner':
       return dispatch({ type: 'REPLACE_TONER', channel: p.ch });
@@ -56,8 +61,10 @@ function drop(p: DragPayload, target:string): void {
 /** 비슷한 자리에 잘못 놓았을 때 알려 줌 */
 function miss(p: DragPayload, target: string) {
   const dispatch = useGameStore.getState().dispatch;
-  if (p.kind === 'doc' || p.kind === 'glass') {
-    dispatch({type:'HINT',text:'#'+p.id+' 손님에게 건네주세요.'});
+  if (p.kind === 'doc' && (target.startsWith('pickup-') || target.startsWith('bay-'))) {
+    dispatch({ type: 'HINT', text: '#' + p.id + ' 손님에게 건네주세요.' });
+  } else if (p.kind === 'glass' && target) {
+    dispatch({ type: 'HINT', text: '#' + p.id + ' 손님에게 돌려주세요.' });
   } else if (p.kind === 'toner' && target.startsWith('toner-')) {
     const c = p.ch.toUpperCase();
     dispatch({ type: 'HINT', text: `${c} 토너는 ${c} 칸에 넣어 주세요` });
@@ -116,6 +123,8 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
     const sy = e.clientY;
     let started = false;
     let lastX=sx;
+    let still=0;
+    const touch=e.pointerType!=='mouse';
     let hover: HTMLElement | null = null;
     const p = live.current.payload;
     const scale = stageScale();
@@ -133,17 +142,25 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
         started = true;
         document.body.dataset.dragging = p.kind;
         useDrag.setState({ lifted: keyOf(p) });
+        sound.play('pick');
       }
-      const angle=Math.max(-12,Math.min(12,(ev.clientX-lastX)*.65));
+      // 움직이는 방향으로 5~8도 기울고, 멈추면 0도로
+      const dx=ev.clientX-lastX;
+      const angle=Math.abs(dx)<1?0:Math.sign(dx)*Math.min(8,5+Math.abs(dx)*.15);
       lastX=ev.clientX;
-      useDrag.setState({ ghost: { node: live.current.ghost, x: ev.clientX, y: ev.clientY, w, h, angle, back: false } });
-      setHover(targetAt(ev.clientX, ev.clientY));
+      // 손가락에 가리지 않게 터치는 위로 띄움
+      const y=ev.clientY-(touch?h*.55:0);
+      useDrag.setState({ ghost: { node: live.current.ghost, x: ev.clientX, y, w, h, angle, back: false } });
+      window.clearTimeout(still);
+      still=window.setTimeout(()=>useDrag.setState((st)=>({ghost:st.ghost&&!st.ghost.back?{...st.ghost,angle:0}:st.ghost})),90);
+      setHover(targetAt(ev.clientX, y) ?? targetAt(ev.clientX, ev.clientY));
     };
     const end = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
+      window.clearTimeout(still);
       cleanup.current();
       if (!started) return;
-      const t = targetAt(ev.clientX, ev.clientY);
+      const t = targetAt(ev.clientX, ev.clientY - (touch ? h * 0.55 : 0)) ?? targetAt(ev.clientX, ev.clientY);
       setHover(null);
       delete document.body.dataset.dragging;
       const ok = !!t && accepts(p, t.dataset.drop!);
@@ -161,6 +178,7 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
       }
     };
     const cancel = () => {
+      window.clearTimeout(still);
       cleanup.current();
       setHover(null);
       delete document.body.dataset.dragging;
@@ -169,10 +187,13 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', cancel);
+    // 창 밖에서 놓거나 화면이 가려지면 원래 자리로 (잃어버리거나 복제되지 않음)
+    window.addEventListener('blur', cancel);
     cleanup.current = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
       cleanup.current = () => {};
     };
   };

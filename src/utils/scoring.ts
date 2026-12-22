@@ -98,14 +98,24 @@ export function findErrors(order: Order, job: PrintSettings): ErrorTag[] {
   return tags;
 }
 
+/**
+ * 제본 평가: 필요 여부와 타이밍은 따로 봄.
+ * staple 은 실제로 찍은 결과(안 찍었으면 null). 3회 빗나가 비뚤게 찍힌 것은 FAIL.
+ */
+export function findFinishingErrors(order: Order, staple: StapleOutcome | null): ErrorTag[] {
+  if (order.staple && !staple) return ['제본 누락'];
+  if (!order.staple && staple) return ['불필요한 제본'];
+  if (staple?.result === 'FAIL') return ['타점 이탈'];
+  return [];
+}
+
 export function evaluateOrder(
   order: Order,
   job: PrintSettings,
   staple: StapleOutcome | null,
   patienceRatio: number,
 ): SettlementResult {
-  const tags = findErrors(order, job);
-  if (staple?.result === 'FAIL') tags.push('타점 이탈');
+  const tags = [...findErrors(order, job), ...findFinishingErrors(order, staple)];
 
   const price = orderPrice(order);
   let revenue: number;
@@ -113,7 +123,7 @@ export function evaluateOrder(
   else if (tags.length > 0) revenue = round10(price * 0.5);
   else revenue = price;
 
-  const perfectStaple = staple?.result === 'PERFECT';
+  const perfectStaple = order.staple && staple?.result === 'PERFECT';
   const tip = tags.length === 0 ? round10(price * 0.2 * Math.max(0, Math.min(1, patienceRatio))) + (perfectStaple ? 300 : 0) : 0;
 
   let cost = tags.length * ERROR_TAG_COST;

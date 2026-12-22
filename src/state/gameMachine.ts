@@ -15,7 +15,9 @@ import type {
   TonerChannel,
   Upgrades,
 } from '../types';
-import { CUSTOMERS, buildSpeech, buildTags, generateOrder, MAX_COPIES } from '../data/orders';
+import { CUSTOMERS, buildSpeech, buildTags, generateOrder, GREET_SECONDS, MAX_COPIES } from '../data/orders';
+import { visitLine } from '../data/people';
+import { ORDER_TINTS } from '../data/tints';
 import { getForm } from '../data/forms';
 import { hashString, withRng } from '../utils/rng';
 import { defaultCareer } from '../utils/career';
@@ -46,9 +48,13 @@ export const SETTLEMENT_DURATION = 1.5;
 export const RESULT_SHOW_SECONDS = 3;
 export const MAX_QUEUE = 4;
 export const QUEUE_PATIENCE_RATE = 0.4; // 줄 선 손님은 천천히 인내심 감소
+/** 순차 작업 날(DAY 1~3)에는 줄 선 손님이 더 느긋함 */
+export const EARLY_QUEUE_PATIENCE_RATE = 0.22;
 export const READY_PATIENCE_RATE = 0.4; // 완성품을 기다리는 손님
-export const TRAY_LIMIT = 3;
+/** 수령 자리 = 카운터 전달 대기 최대 수 */
 export const READY_LIMIT = 3;
+/** 퇴근 뒤 남은 서류를 마무리할 수 있는 시간(초) */
+export const CLOSING_GRACE = 45;
 export const HANDOFF_SECONDS = 1.05;
 /** 자동 피니셔가 대신 찍기까지의 시간 */
 export const FINISHER_DELAY = 1.6;
@@ -92,12 +98,35 @@ export type FxKind =
   | 'place'
   | 'handoff'
   | 'mode'
+  | 'pick'
+  | 'meet'
+  | 'unlock'
   | 'dayend';
 
 export interface FxEvent {
   id: number;
   kind: FxKind;
+  /** meet: 카운터에 온 직원 id */
+  who?: string;
+  /** meet: 이번에 요청한 인쇄물 이름 */
+  what?: string;
 }
+
+/**
+ * 날짜별 동시 작업 단계
+ * 1 (DAY 1~3): 한 주문씩. 앞 주문을 건네야 다음 손님이 카운터로 옴
+ * 2 (DAY 4): 인쇄하는 동안 다음 주문을 설정할 수 있음 (출력은 앞 주문 전달 뒤)
+ * 3 (DAY 5~): 인쇄와 앞 서류의 제본·전달을 동시에
+ */
+export type WorkLevel = 1 | 2 | 3;
+export const workLevel = (day: number): WorkLevel => (day <= 3 ? 1 : day === 4 ? 2 : 3);
+
+const UNLOCK_NOTES: Record<number, string> = {
+  2: '컬러·양면·A3 주문이 들어오기 시작해요.',
+  3: '스테이플·복사·스캔 주문이 들어와요. 찍을지는 직접 판단하세요!',
+  4: '이제 인쇄하는 동안 다음 주문을 준비할 수 있어요!',
+  5: '인쇄는 복합기에 맡기고, 밀린 서류를 정리해 보세요.',
+};
 
 export interface SpoolState {
   elapsed: number;
@@ -145,12 +174,16 @@ export interface ResultView {
   result: SettlementResult;
 }
 
-export interface Work {
+/** 출력된 서류가 놓일 수 있는 곳: 배출구 · 스테이플러 작업대 · 카운터(수령 자리) */
+export type DocAt = 'outlet' | 'stapler' | 'counter';
+/**
+ * 출력이 끝난 서류 한 묶음. 제본 필요 여부와 관계없이 같은 규칙으로 움직임.
+ * job 은 인쇄 시작 순간의 설정 스냅샷, staple 은 실제로 찍은 결과(안 찍었으면 null).
+ */
+export interface Doc {
   order: Order;
   job: PrintSettings;
-}
-/** 손님에게 건네기만 하면 되는 완성품 */
-export interface Ready extends Work {
+  at: DocAt;
   staple: StapleOutcome | null;
 }
 /** 손님이 결과물을 받고 한마디 하는 순간 */
@@ -165,8 +198,13 @@ export type Delivery = { id: number; eta: number } & ({ kind: 'toner'; ch: Toner
 
 export interface GameState {
   printing: Order | null;
-  tray: Work[];
-  ready: Ready[];
+  /** 출력된 서류들 (배출구 1 · 스테이플러 1 · 카운터 최대 3) */
+  docs: Doc[];
+  /** 출력이 끝났는데 배출구가 막혀 기다리는 중 */
+  ejectWaiting: boolean;
+  level: WorkLevel;
+  /** 직원별 누적 만남 횟수 (인물수첩) */
+  visits: Record<string, number>;
   handoff: Handoff | null;
   drafts: Record<number, PrintSettings>;
   fault: 'jam' | 'paper' | null;
@@ -206,7 +244,8 @@ export interface GameState {
   paper: PaperStock;
 
   spool: SpoolState | null;
-  staple: StapleState | null;
+  /** 스테이플러 위 서류에 도는 타이밍 게이지 */
+  gauge: StapleState | null;
   settlement: SettlementResult | null;
   settlementTimer: number;
   resultView: ResultView | null;
@@ -220,7 +259,7 @@ export interface GameState {
 }
 
 export type GameAction =
-  | { type: 'START_DAY'; day: number; dateKey: string; career?: Career }
+  | { type: 'START_DAY'; day: number; dateKey: string; career?: Career; visits?: Record<string, number> }
   | { type: 'TICK'; dt: number }
   | { type: 'SELECT_FORM'; formId: FormId }
   | { type: 'SET_MODE'; mode: JobKind }
@@ -242,6 +281,7 @@ export type GameAction =
   | { type: 'RELOAD_PINS' }
   | { type: 'PRINT' }
   | { type: 'STAPLE_HIT' }
+  | { type: 'MOVE_DOC'; id: number; to: DocAt }
   | { type: 'HANDOFF'; id?: number; recipient?: number }
   | { type: 'ORDER_TONER'; channel: TonerChannel }
   | { type: 'REPLACE_TONER'; channel: TonerChannel }
@@ -271,8 +311,10 @@ export function createInitialState(career: Career = defaultCareer()): GameState 
     tips: 0,
     costs: 0,
     printing: null,
-    tray: [],
-    ready: [],
+    docs: [],
+    ejectWaiting: false,
+    level: 1,
+    visits: {},
     handoff: null,
     drafts: {},
     fault: null,
@@ -295,7 +337,7 @@ export function createInitialState(career: Career = defaultCareer()): GameState 
     deliveryCounter: 0,
     paper: { ...career.paper },
     spool: null,
-    staple: null,
+    gauge: null,
     settlement: null,
     settlementTimer: 0,
     resultView: null,
@@ -327,8 +369,43 @@ function pushFx(s: GameState, ...kinds: FxKind[]): GameState {
   return { ...s, fx: [...s.fx, ...added].slice(-24), fxCounter: counter };
 }
 
-function notice(s: GameState, text: string): GameState {
-  return { ...s, notice: { text, ttl: 1.8 } };
+function notice(s: GameState, text: string, ttl = 1.8): GameState {
+  return { ...s, notice: { text, ttl } };
+}
+
+/** 지금 살아 있는 주문 (색을 쥐고 있는 주문) */
+export function liveOrders(s: GameState): Order[] {
+  const list = [...s.queue, ...s.docs.map((d) => d.order)];
+  if (s.active) list.push(s.active);
+  if (s.printing) list.push(s.printing);
+  // 방금 건넨 주문의 색은 반응이 끝날 때까지 쉬게 함
+  if (s.handoff) list.push(s.handoff.order);
+  return list;
+}
+
+function nextTint(s: GameState): number {
+  const used = new Set(liveOrders(s).map((o) => o.tint));
+  for (let i = 0; i < ORDER_TINTS.length; i++) if (!used.has(i)) return i;
+  return 0;
+}
+
+/** 진행 중인 작업(출력 중 + 출력된 서류)이 있는지 */
+const hasWork = (s: GameState) => !!s.printing || s.docs.length > 0;
+/** 다음 손님을 카운터로 불러도 되는지 (DAY 1~3 은 한 주문씩) */
+const canServeNext = (s: GameState) => s.level >= 2 || !hasWork(s);
+export const docAt = (s: GameState, at: DocAt) => s.docs.find((d) => d.at === at) ?? null;
+
+/** 손님이 실제로 카운터에 온 순간: 인물수첩 만남 기록 + 반복 방문 대사 */
+function meet(s: GameState, o: Order): [GameState, Order] {
+  if (o.met) return [s, o];
+  const who = o.customer.id;
+  const count = (s.visits[who] ?? 0) + 1;
+  const line = visitLine(who, count);
+  const met: Order = { ...o, met: true, ...(line ? { chat: line, greet: Math.max(o.greet, GREET_SECONDS) } : {}) };
+  const counter = s.fxCounter + 1;
+  const what = o.kind === 'print' ? getForm(o.formId).name : o.kind === 'copy' ? '복사' : '스캔';
+  const fx = [...s.fx, { id: counter, kind: 'meet' as const, who, what }].slice(-24);
+  return [{ ...s, visits: { ...s.visits, [who]: count }, fx, fxCounter: counter }, met];
 }
 
 const deny = (s: GameState, text: string) => pushFx(notice(s, text), 'deny');
@@ -354,21 +431,22 @@ function patchOrder(s: GameState, id: number, patch: Partial<Order>): GameState 
 
 function takeOrder(s: GameState, id?: number): GameState {
   const index = id === undefined ? 0 : s.queue.findIndex((o) => o.id === id);
-  const next = s.queue[index];
-  if (!next) return s;
+  const picked = s.queue[index];
+  if (!picked) return s;
   const drafts = { ...s.drafts };
   if (s.active) drafts[s.active.id] = s.settings;
-  const settings = drafts[next.id] ?? { ...DEFAULT_SETTINGS };
-  delete drafts[next.id];
-  const queue = s.queue.filter((o) => o.id !== next.id);
+  const settings = drafts[picked.id] ?? { ...DEFAULT_SETTINGS };
+  delete drafts[picked.id];
+  const queue = s.queue.filter((o) => o.id !== picked.id);
   if (s.active) queue.push(s.active);
-  return { ...s, active: next, settings, drafts, queue: queue.sort((a, b) => a.id - b.id) };
+  const [met, next] = meet(s, picked);
+  return { ...met, active: next, settings, drafts, queue: queue.sort((a, b) => a.id - b.id) };
 }
 
 // phase 는 화면용 힌트. 프린터·주문 선택·제본·전달은 독립적으로 굴러감
 function sync(s: GameState): GameState {
   if (!isPlaying(s)) return s;
-  const phase = s.staple
+  const phase = s.gauge
     ? 'STAPLING'
     : s.spool
       ? 'SPOOLING'
@@ -387,6 +465,8 @@ const REACTIONS = {
   good: ['고마워요~ 잘 쓸게요!', '오, 빠르네요. 감사해요!', '덕분에 살았어요!'],
   error: ['음… 신경 좀 써주세요.', '어… 이거 제가 말한 거 아닌데요?', '다음엔 꼼꼼하게 부탁해요.'],
   staple: ['철심이 비뚤게 찍혔어요…'],
+  missingStaple: ['이거 한 번만 찍어주시면 되는데…'],
+  extraStaple: ['아, 이건 낱장으로 쓰려고 했는데…'],
   walkout: ['너무 오래 걸리네요… 다음에 올게요.', '회의 시작했어요. 그냥 갈게요…'],
 };
 
@@ -395,6 +475,10 @@ export function reactionLine(r: SettlementResult, seed: number): string {
     ? REACTIONS.walkout
     : r.tags.length === 1 && r.tags[0] === '타점 이탈'
       ? REACTIONS.staple
+      : r.tags.length === 1 && r.tags[0] === '제본 누락'
+        ? REACTIONS.missingStaple
+        : r.tags.length === 1 && r.tags[0] === '불필요한 제본'
+          ? REACTIONS.extraStaple
       : r.tags.length
         ? REACTIONS.error
         : r.perfect
@@ -403,7 +487,7 @@ export function reactionLine(r: SettlementResult, seed: number): string {
   return pool[seed % pool.length];
 }
 
-function settle(s: GameState, item: Ready): GameState {
+function settle(s: GameState, item: Doc): GameState {
   const { order, job, staple } = item;
   const result = evaluateOrder(order, job, staple, order.patience / order.patienceMax);
   if (order.urgent && !result.tags.length) {
@@ -415,7 +499,7 @@ function settle(s: GameState, item: Ready): GameState {
     served: s.stats.served + 1,
     perfect: s.stats.perfect + (result.perfect ? 1 : 0),
     errors: s.stats.errors + (result.tags.length > 0 ? 1 : 0),
-    perfectStaples: s.stats.perfectStaples + (staple?.result === 'PERFECT' ? 1 : 0),
+    perfectStaples: s.stats.perfectStaples + (order.staple && staple?.result === 'PERFECT' ? 1 : 0),
   };
   const next: GameState = {
     ...s,
@@ -438,17 +522,24 @@ function readyGauge(day: number): StapleState {
   return { t: 0, speed: gaugeSpeed(day), misses: 0, lastJudge: null };
 }
 
-/** 제본 완료 → 완성품 더미로 */
+/** 스테이플러 위 서류에 철심을 박음 (필요 여부는 따지지 않음) */
 function bind(s: GameState, outcome: StapleOutcome): GameState {
-  const [work, ...tray] = s.tray;
   return {
     ...s,
-    tray,
-    ready: [...s.ready, { ...work, staple: outcome }],
+    docs: s.docs.map((d) => (d.at === 'stapler' ? { ...d, staple: outcome } : d)),
     notice: s.notice?.text.startsWith('빗나감') ? null : s.notice,
-    staple: tray.length ? readyGauge(s.day) : null,
+    gauge: null,
     pins: s.pins - 1,
   };
+}
+
+/** 출력이 끝난 작업을 배출구로. 배출구가 막혀 있으면 사라지지 않고 기다림 */
+function eject(s: GameState): GameState {
+  if (!s.printing || !s.job) return s;
+  if (docAt(s, 'outlet')) return s.ejectWaiting ? s : notice({ ...s, ejectWaiting: true }, '배출구가 막혔어요! 서류를 옮겨 주세요');
+  const order: Order = { ...s.printing, original: s.printing.original ? 'out' : undefined };
+  const doc: Doc = { order, job: s.job, at: 'outlet', staple: null };
+  return pushFx({ ...s, docs: [...s.docs, doc], spool: null, printing: null, job: null, ejectWaiting: false, glass: s.glass === order.id ? null : s.glass }, 'eject');
 }
 
 function finishDay(s: GameState): GameState {
@@ -467,7 +558,7 @@ function finishDay(s: GameState): GameState {
     stats: s.stats,
     wallet,
   };
-  return pushFx({ ...s, wallet, phase: 'DAY_END', dayResult, paused: false, active: null, queue: [], handoff: null }, 'dayend');
+  return pushFx({ ...s, wallet, phase: 'DAY_END', dayResult, paused: false, active: null, queue: [], handoff: null, gauge: null }, 'dayend');
 }
 
 function updateSettings(s: GameState, patch: Partial<PrintSettings>, fx: FxKind = 'click'): GameState {
@@ -515,8 +606,7 @@ function tick(state: GameState, rawDt: number): GameState {
       // 손님은 무리 지어 오고, 그 뒤엔 한동안 조용함
       s.nextArrivalIn = id > 6 && id % 6 === 2 ? 4 : interval;
       if (s.queue.length < MAX_QUEUE) {
-        const present = new Set([s.active, ...s.queue, s.printing, ...s.tray.map(w=>w.order),
-          ...s.ready.map(w=>w.order), s.handoff?.order].map(o=>o?.customer.id));
+        const present = new Set(liveOrders(s).map((o) => o.customer.id));
         const start = CUSTOMERS.indexOf(order.customer);
         for (let off=0;off<CUSTOMERS.length;off++) {
           const person = CUSTOMERS[(start+off)%CUSTOMERS.length];
@@ -528,14 +618,16 @@ function tick(state: GameState, rawDt: number): GameState {
           order.speech = buildSpeech(order);
           s = notice(s, '긴급 주문 #' + id + ' · 정확히 처리하면 팁 +500원');
         }
+        order.tint = nextTint(s);
         s = pushFx({ ...s, queue: [...s.queue, order] }, 'arrive');
       }
     }
   }
-  if (!s.active) s = takeOrder(s);
+  if (!s.active && canServeNext(s)) s = takeOrder(s);
   const expired: Order[] = [];
+  const queueRate = s.level === 1 ? EARLY_QUEUE_PATIENCE_RATE : QUEUE_PATIENCE_RATE;
   s.queue = s.queue
-    .map((o) => ({ ...o, patience: o.patience - dt * (o.urgent ? 1 : QUEUE_PATIENCE_RATE) }))
+    .map((o) => ({ ...o, patience: o.patience - dt * (o.urgent ? 1 : queueRate) }))
     .filter((o) => {
       if (o.patience > 0) return true;
       expired.push(o);
@@ -555,7 +647,8 @@ function tick(state: GameState, rawDt: number): GameState {
     s.active = o;
     if (o.patience <= 0) {
       expired.push(o);
-      s = takeOrder({ ...s, active: null, settings: { ...DEFAULT_SETTINGS } });
+      s = { ...s, active: null, settings: { ...DEFAULT_SETTINGS } };
+      if (canServeNext(s)) s = takeOrder(s);
     }
   }
   if (expired.length) {
@@ -581,8 +674,8 @@ function tick(state: GameState, rawDt: number): GameState {
     );
   }
   // 완성품을 기다리는 손님도 조금씩 지침(팁이 줄어듦)
-  if (s.ready.length) {
-    s.ready = s.ready.map((r) => ({ ...r, order: { ...r.order, patience: Math.max(0.01, r.order.patience - dt * READY_PATIENCE_RATE) } }));
+  if (s.docs.length) {
+    s.docs = s.docs.map((r) => ({ ...r, order: { ...r.order, patience: Math.max(0.01, r.order.patience - dt * READY_PATIENCE_RATE) } }));
   }
   // 토너 배송
   if (s.deliveries.length) {
@@ -605,14 +698,15 @@ function tick(state: GameState, rawDt: number): GameState {
       s = pushFx(notice({ ...s, tonerStock, paperStock }, `${names} 도착! 인턴 옆 선반에서 꺼내세요`), 'deliver');
     }
   }
-  if (s.staple && s.pins) {
-    s.staple = { ...s.staple, t: s.staple.t + dt };
-    if (s.upgrades.finisher && s.staple.t >= FINISHER_DELAY) {
+  if (s.gauge && s.pins) {
+    s.gauge = { ...s.gauge, t: s.gauge.t + dt };
+    if (s.upgrades.finisher && s.gauge.t >= FINISHER_DELAY) {
       s = pushFx(notice(s, '자동 피니셔가 찍었어요 · GOOD'), 'staple_good');
-      s = bind(s, { result: 'GOOD', misses: s.staple!.misses });
+      s = bind(s, { result: 'GOOD', misses: s.gauge!.misses });
     }
   }
-  if (s.spool && s.printing && s.job && !s.fault) {
+  if (s.ejectWaiting && !docAt(s, 'outlet')) s = eject(s);
+  if (s.spool && s.printing && s.job && !s.fault && !s.ejectWaiting) {
     const printing = s.printing;
     const sp = s.spool;
     const job = s.job;
@@ -633,18 +727,29 @@ function tick(state: GameState, rawDt: number): GameState {
       if (fed < need) {
         s = pushFx(notice({ ...s, fault: 'paper', spool: { ...sp, fed } }, `${paperName(job.paper)} 용지가 떨어졌어요! 용지 묶음을 급지대로 끌어 주세요`), 'deny');
       } else if (elapsed >= sp.duration) {
-        const order: Order = { ...printing, original: printing.original ? 'out' : undefined };
-        const work: Work = { order, job };
-        s = pushFx({ ...s, spool: null, printing: null, job: null, glass: s.glass === order.id ? null : s.glass }, 'eject');
-        if (order.staple && job.mode !== 'scan') {
-          s = { ...s, tray: [...s.tray, work], staple: s.staple ?? readyGauge(s.day) };
-        } else {
-          s = { ...s, ready: [...s.ready, { ...work, staple: null }] };
-        }
+        s = eject({ ...s, spool: { ...sp, elapsed: sp.duration, fed }, printing });
       } else s.spool = { ...sp, elapsed, fed };
     }
   }
-  if (s.closed && !s.active && !s.spool && !s.tray.length && !s.ready.length && !s.settlementTimer && !s.handoff) return finishDay(s);
+  // 퇴근 뒤 한참 지나도 남은 서류는 손님이 포기하고 돌아감 (하루가 끝나지 않는 일 방지)
+  if (s.closed && s.clock >= s.dayLength + CLOSING_GRACE && (s.docs.length || s.printing || s.active)) {
+    const left = [...s.docs.map((d) => d.order), ...(s.printing ? [s.printing] : []), ...(s.active ? [s.active] : [])];
+    s = {
+      ...s,
+      docs: [],
+      printing: null,
+      spool: null,
+      job: null,
+      ejectWaiting: false,
+      gauge: null,
+      active: null,
+      handoff: null,
+      settlementTimer: 0,
+      log: [...s.log, ...left.map(walkoutResult)],
+      stats: { ...s.stats, walkouts: s.stats.walkouts + left.length },
+    };
+  }
+  if (s.closed && !s.active && !s.spool && !s.docs.length && !s.settlementTimer && !s.handoff) return finishDay(s);
   return s;
 }
 
@@ -662,15 +767,19 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'START_DAY': {
       const career = action.career ?? careerOf(state);
       const base = createInitialState(career);
-      return {
+      const started: GameState = {
         ...base,
         phase: 'ORDER_ACTIVE',
         day: action.day,
         dateKey: action.dateKey,
+        level: workLevel(action.day),
+        visits: { ...(action.visits ?? state.visits) },
         rngSeed: hashString(`${action.dateKey}:${action.day}`),
         target: dayTarget(action.day),
         fxCounter: state.fxCounter,
       };
+      const note = UNLOCK_NOTES[action.day];
+      return note ? pushFx(notice(started, note, 4.2), 'unlock') : started;
     }
     case 'TICK':
       return tick(state, action.dt);
@@ -704,7 +813,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return updateSettings(state, { ...DEFAULT_SETTINGS });
 
     case 'PICK':
-      return isPlaying(state) ? takeOrder(state, action.id) : state;
+      if (!isPlaying(state) || state.active?.id === action.id) return state;
+      if (!canServeNext(state)) return deny(state, '지금 주문을 손님께 건넨 뒤에 다음 손님을 받아요');
+      return takeOrder(state, action.id);
     case 'SKIP_GREET':
       return state.active && state.active.greet > 0 ? { ...state, active: { ...state.active, greet: 0 } } : state;
 
@@ -731,17 +842,21 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       if (state.fault !== action.fault) return state;
       if (action.fault === 'paper') return deny(state, '용지 묶음을 급지대로 끌어다 넣어 주세요');
       return pushFx(notice({ ...state, fault: null }, '걸린 종이를 뺐어요 · 인쇄 재개'), 'refill');
-    case 'RELOAD_PINS':
-      return isPlaying(state) && state.pins === 0 ? pushFx({ ...state, pins: 5 }, 'refill') : state;
+    case 'RELOAD_PINS': {
+      if (!isPlaying(state) || state.pins !== 0) return state;
+      const waiting = docAt(state, 'stapler');
+      return pushFx({ ...state, pins: 5, gauge: waiting && !waiting.staple ? readyGauge(state.day) : state.gauge }, 'refill');
+    }
 
     case 'PRINT': {
       if (!isPlaying(state)) return state;
       const s = state.settings;
-      if (state.spool) return deny(state, '작업 중 · 다음 주문 설정은 미리 해 두세요');
-      if (state.tray.length >= TRAY_LIMIT) return deny(state, '배출구가 가득 찼어요! 먼저 제본해 주세요');
-      const taken = new Set([...state.ready,...state.tray].map(w=>w.order.bay));
-      const bay = Array.from({length:READY_LIMIT},(_,i)=>i).find(i=>!taken.has(i));
-      if (bay===undefined) return deny(state, '수령 자리가 찼어요. 제본하거나 서류를 건네주세요.');
+      if (state.spool) return deny(state, state.level >= 2 ? '복합기는 한 번에 한 작업만 · 다음 설정은 미리 해 두세요' : '작업 중이에요');
+      if (state.level === 2 && state.docs.length) return deny(state, '앞 주문 서류를 먼저 손님께 건네 주세요');
+      if (docAt(state, 'outlet')) return deny(state, '배출구의 서류를 먼저 옮겨 주세요');
+      const taken = new Set(state.docs.map((w) => w.order.bay));
+      const bay = Array.from({ length: READY_LIMIT }, (_, i) => i).find((i) => !taken.has(i));
+      if (bay === undefined) return deny(state, '수령 자리가 찼어요. 서류를 먼저 건네 주세요');
       const o = state.active;
       if (!o) return deny(state, '대기 중인 주문이 없습니다');
       if (s.mode === 'print') {
@@ -764,9 +879,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
         k: state.toner.k - usage.k,
       };
       const runs = state.runs + 1;
-      const job = { ...s, formId: s.mode === 'print' ? s.formId : null, copies: s.mode === 'scan' ? 1 : s.copies };
-      return pushFx(
-        takeOrder({
+      // 인쇄 시작 순간의 설정 스냅샷: 이후 다른 주문 설정을 바꿔도 영향 없음
+      const job: PrintSettings = { ...s, formId: s.mode === 'print' ? s.formId : null, copies: s.mode === 'scan' ? 1 : s.copies };
+      const printingState: GameState = {
           ...state,
           runs,
           active: null,
@@ -776,36 +891,58 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           toner,
           fault: null,
           spool: { elapsed: 0, duration: jobDuration(state, job), pages: pagesOf(job), sheets, fed: 0 },
-        }),
-        s.mode === 'scan' ? 'scan' : 'print',
-      );
+      };
+      return pushFx(canServeNext(printingState) ? takeOrder(printingState) : printingState, s.mode === 'scan' ? 'scan' : 'print');
+    }
+
+    case 'MOVE_DOC': {
+      if (!isPlaying(state)) return state;
+      const doc = state.docs.find((d) => d.order.id === action.id);
+      if (!doc || doc.at === action.to) return state;
+      const to = action.to;
+      if (to === 'stapler') {
+        const other = docAt(state, 'stapler');
+        if (other) return deny(state, `스테이플러에 #${other.order.id} 서류가 있어요`);
+        if (doc.job.mode === 'scan') return deny(state, '스캔은 원본만 돌려주면 돼요');
+        if (doc.staple) return deny(state, '이미 철심을 찍은 서류예요');
+      }
+      if (to === 'outlet' && docAt(state, 'outlet')) return deny(state, '배출구에 다른 서류가 있어요');
+      const docs = state.docs.map((d) => (d === doc ? { ...d, at: to } : d));
+      const gauge = to === 'stapler' ? readyGauge(state.day) : doc.at === 'stapler' ? null : state.gauge;
+      return pushFx({ ...state, docs, gauge }, 'place');
     }
 
     case 'STAPLE_HIT': {
-      if (!state.pins || !state.tray.length || !state.staple || state.paused) return state;
-      const judge = judgeStaple(gaugePosition(state.staple.t, state.staple.speed));
+      const doc = docAt(state, 'stapler');
+      if (!state.pins || !doc || doc.staple || !state.gauge || state.paused) return state;
+      const judge = judgeStaple(gaugePosition(state.gauge.t, state.gauge.speed));
       if (judge === 'MISS') {
         if (state.upgrades.finisher) {
-          return bind(pushFx(notice(state, '빗나감 · 피니셔가 바로잡았어요'), 'staple_good'), { result: 'GOOD', misses: state.staple.misses });
+          return bind(pushFx(notice(state, '빗나감 · 피니셔가 바로잡았어요'), 'staple_good'), { result: 'GOOD', misses: state.gauge.misses });
         }
-        const misses = state.staple.misses + 1;
-        let s = pushFx({ ...state, staple: { ...state.staple, misses, lastJudge: 'MISS' } }, 'staple_miss');
-        if (misses >= STAPLE_MAX_MISSES) return bind(s, { result: 'FAIL', misses });
+        const misses = state.gauge.misses + 1;
+        let s = pushFx({ ...state, gauge: { ...state.gauge, misses, lastJudge: 'MISS' } }, 'staple_miss');
+        if (misses >= STAPLE_MAX_MISSES) return bind(notice(s, '철심이 비뚤게 박혔어요'), { result: 'FAIL', misses });
         s = notice(s, misses === 1 ? '빗나감! 1회 재시도 가능' : `빗나감 ×${misses} (감점 누적)`);
         return s;
       }
-      const s = pushFx({ ...state, staple: { ...state.staple, lastJudge: judge } }, judge === 'PERFECT' ? 'staple_perfect' : 'staple_good');
-      return bind(s, { result: judge, misses: state.staple.misses });
+      const s = pushFx({ ...state, gauge: { ...state.gauge, lastJudge: judge } }, judge === 'PERFECT' ? 'staple_perfect' : 'staple_good');
+      return bind(s, { result: judge, misses: state.gauge.misses });
     }
 
     case 'HANDOFF': {
-      if (!isPlaying(state) || !state.ready.length) return state;
-      const index = action.id === undefined ? 0 : state.ready.findIndex((r) => r.order.id === action.id);
-      if (index < 0) return state;
-      const item = state.ready[index];
-      if (action.recipient !== undefined && action.recipient !== item.order.id)
-        return deny(state, '#'+item.order.id+' 손님에게 건네주세요.');
-      return settle({ ...state, ready: state.ready.filter((_, i) => i !== index) }, item);
+      if (!isPlaying(state) || !state.docs.length) return state;
+      const order: DocAt[] = ['counter', 'stapler', 'outlet'];
+      const item =
+        action.id === undefined
+          ? [...state.docs].sort((a, b) => order.indexOf(a.at) - order.indexOf(b.at))[0]
+          : state.docs.find((r) => r.order.id === action.id);
+      if (!item) return state;
+      if (action.recipient !== undefined && action.recipient !== item.order.id) return deny(state, '#' + item.order.id + ' 손님에게 건네주세요.');
+      const rest = state.docs.filter((d) => d !== item);
+      const next: GameState = { ...state, docs: rest, gauge: item.at === 'stapler' ? null : state.gauge };
+      const settled = settle(next, item);
+      return !settled.active && canServeNext(settled) ? takeOrder(settled) : settled;
     }
 
     case 'ORDER_TONER': {
