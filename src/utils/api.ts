@@ -54,45 +54,13 @@ export function getBestByDay(): Record<number, number> {
   return readJson<Record<number, number>>(LS.best, {});
 }
 
-/** 하루 결과 저장: 진행도·최고 기록 갱신 후 (가능하면) 서버에 제출 */
+/** 하루 결과 저장: 이 기기의 진행도·최고 기록만 갱신 */
 export async function saveDayResult(r: DayResult): Promise<void> {
   const best = getBestByDay();
   if (best[r.day] === undefined || r.net > best[r.day]) best[r.day] = r.net;
   writeJson(LS.best, best);
   if (r.passed) writeJson(LS.progress, Math.max(getUnlockedDay(), r.day + 1));
 
-  const entry: ScoreEntry = { name: getNickname(), day: r.day, net: r.net, perfect: r.stats.perfect, at: Date.now() };
-  const local = readJson<ScoreEntry[]>(LS.board(r.dateKey), []);
-  local.push(entry);
-  local.sort((a, b) => b.day - a.day || b.net - a.net);
-  writeJson(LS.board(r.dateKey), local.slice(0, 20));
-
-  if (API_BASE) {
-    try {
-      await fetch(`${API_BASE}/api/scores`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ date: r.dateKey, ...entry }),
-      });
-    } catch {
-      /* 오프라인: 로컬 기록만 유지 */
-    }
-  }
-}
-
-export async function fetchLeaderboard(date: string): Promise<{ entries: ScoreEntry[]; source: 'remote' | 'local' }> {
-  if (API_BASE) {
-    try {
-      const res = await fetch(`${API_BASE}/api/leaderboard?date=${encodeURIComponent(date)}`);
-      if (res.ok) {
-        const data = (await res.json()) as { entries: ScoreEntry[] };
-        return { entries: data.entries, source: 'remote' };
-      }
-    } catch {
-      /* 폴백 */
-    }
-  }
-  return { entries: readJson<ScoreEntry[]>(LS.board(date), []).slice(0, 10), source: 'local' };
 }
 
 /** 오프라인에서도 만들 수 있는 결과 코드 (예: GP-20261221-D3-2F4K-7) */

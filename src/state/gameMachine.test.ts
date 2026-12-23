@@ -341,6 +341,33 @@ describe('장비', () => {
 });
 
 describe('추가 요청', () => {
+  it('출력 도중 변경된 주문에 한 부만 추가하여 한 묶음으로 정산한다',()=>{
+    let s=configureFor(withActive({id:8,copies:2,staple:false}));
+    s=finishPrint(run(s,{type:'PRINT'}));
+    expect(s.docs[0].order.copies).toBe(3);
+    expect(s.docs[0].job.copies).toBe(2);
+    const left=s.paper.A4;
+    s=run(s,{type:'PRINT'});
+    expect(s.job?.copies).toBe(1);
+    expect(s.spool?.sheets).toBe(1);
+    s=finishPrint(s);
+    expect(s.paper.A4).toBe(left-1);
+    expect(s.docs).toHaveLength(1);
+    expect(s.docs[0].job.copies).toBe(3);
+    expect(run(s,{type:'PRINT'}).spool).toBeNull();
+    expect(run(s,{type:'HANDOFF'}).stats.perfect).toBe(1);
+  });
+  it('다음 손님의 설정은 추가 출력과 독립적이다',()=>{
+    let s=configureFor(withActive({id:8,copies:2,staple:false},guests(2,4)));
+    s=finishPrint(run(s,{type:'PRINT'}));
+    s=run(s,{type:'ADJUST_COPIES',delta:4});
+    const active=s.active?.id, draft=s.settings;
+    expect(active).toBeDefined();
+    s=finishPrint(run(s,{type:'PRINT'}));
+    expect(s.active?.id).toBe(active);
+    expect(s.settings).toEqual(draft);
+    expect(s.docs[0].job.copies).toBe(3);
+  });
   it('긴급 주문과 추가 부수는 해당 주문에만 적용', () => {
     let s = tickFor({ ...started(), orderCounter: 5 }, 1.6);
     expect(s.active?.urgent).toBe(true);

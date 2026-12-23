@@ -114,7 +114,7 @@ export function useKeyboard() {
       }
       if (k === 'Enter') {
         e.preventDefault();
-        if (!e.repeat) dispatch({ type: 'PRINT' });
+        if (!e.repeat) dispatch(game.fault==='jam'?{type:'FIX',fault:'jam'}:{type:'PRINT'});
         return;
       }
       if (k === 'g' || k === 'G' || k === 'ㅎ') {
@@ -132,6 +132,7 @@ export function useKeyboard() {
         // S: 배출구 서류 → 스테이플러 / D: 배출구·스테이플러 서류 → 카운터
         const toStapler = k === 's' || k === 'S' || k === 'ㄴ';
         const doc = game.docs.find((d) => d.at === 'outlet') ?? (toStapler ? undefined : game.docs.find((d) => d.at === 'stapler'));
+        if (toStapler && game.day===1) return;
         if (doc) dispatch({ type: 'MOVE_DOC', id: doc.order.id, to: toStapler ? 'stapler' : 'counter' });
         return;
       }

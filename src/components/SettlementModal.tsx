@@ -1,38 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useGame, useGameStore } from '../state/store';
 import { useLayoutMode } from '../state/layout';
 import { formatWon } from '../utils/scoring';
 import { loadCareer } from '../utils/career';
 import { visitCounts } from '../utils/notebook';
 import { TodayMet } from './Notebook';
-import { createShareCode, fetchLeaderboard, getNickname, saveDayResult, setNickname, type ScoreEntry } from '../utils/api';
+import { saveDayResult } from '../utils/api';
+import { Workshop } from './Office';
 
 const savedResults = new WeakSet<object>();
 
 /** 하루 마감 결과 */
 export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; onRetry: () => void; onTitle: () => void }) {
   const r = useGame((g) => g.dayResult);
-  const setUi = useGameStore((s) => s.setUi);
-  const [board, setBoard] = useState<{ entries: ScoreEntry[]; source: string } | null>(null);
-  const [code, setCode] = useState<string>('');
-  const [nick, setNick] = useState(getNickname());
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!r) return;
-    let alive = true;
-    setCode('');
-    setCopied(false);
-    // 같은 결과를 두 번 저장하지 않도록(StrictMode 이중 실행·재마운트 대비)
-    const save = savedResults.has(r) ? Promise.resolve() : (savedResults.add(r), saveDayResult(r));
-    save
-      .then(() => fetchLeaderboard(r.dateKey))
-      .then((b) => alive && setBoard(b));
-    createShareCode(r).then((c) => alive && setCode(c));
-    return () => {
-      alive = false;
-    };
-  }, [r]);
+  useEffect(()=>{
+    if(r && !savedResults.has(r)){savedResults.add(r);void saveDayResult(r)}
+  },[r]);
 
   const mobile = useLayoutMode() === 'mobile';
   if (!r) return null;
@@ -42,18 +25,9 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
     ['비용(오류·토너)', -r.costs],
   ];
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(`스!프린트, 달려라! 제본실 인턴! Day ${r.day} · ${formatWon(r.net)} · ${code}`);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-night/55">
-      <div className={`anim-pop panel shift-report flex gap-5 p-6 ${mobile ? 'w-[660px] flex-col' : 'w-[760px]'}`}>
+      <div className={`anim-pop panel shift-report flex gap-5 p-6 ${mobile ? 'w-[660px] flex-col' : 'w-[920px]'}`}>
         <div className="flex-1">
           <div className="text-[13px] font-bold text-ink-soft">{r.dateKey} 제본실 업무 마감</div>
           <div className="mt-1 flex items-center gap-3">
@@ -69,13 +43,6 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
             <div className="mt-1 flex justify-between border-t-2 border-ink pt-1 text-[22px] font-black">
               <span>순매출</span>
               <span className="tabular-nums">{formatWon(r.net)}</span>
-            </div>
-            <div className="mt-2 flex items-center justify-between rounded-[10px] border-2 border-ink px-3 py-1">
-              <span className="text-[14px] font-bold">지갑</span>
-              <span className="text-[18px] font-black tabular-nums">{formatWon(r.wallet)}</span>
-              <button className="btn h-8 px-3 text-[13px]" onClick={() => setUi({ shopOpen: true })}>
-                장비 구매
-              </button>
             </div>
           </div>
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
@@ -113,42 +80,7 @@ export function DayEndModal({ onNext, onRetry, onTitle }: { onNext: () => void; 
           </div>
         </div>
 
-        <div className={`flex flex-col rounded-[14px] border-[3px] border-ink bg-cream p-3 ${mobile ? 'min-h-[260px] w-full' : 'w-[280px]'}`}>
-          <div className="flex items-center justify-between">
-            <span className="text-[14px] font-black">오늘의 랭킹</span>
-            <span className="text-[11px] text-ink-soft">{board?.source === 'remote' ? '온라인' : '이 기기'}</span>
-          </div>
-          <ol className="mt-2 flex flex-1 flex-col gap-[3px] text-[13px]">
-            {board?.entries.slice(0, 7).map((e, i) => (
-              <li key={`${e.at}-${i}`} className="flex justify-between gap-2">
-                <span className="truncate">
-                  {i + 1}. {e.name} <span className="text-ink-soft">D{e.day}</span>
-                </span>
-                <span className="font-bold tabular-nums">{formatWon(e.net)}</span>
-              </li>
-            ))}
-            {!board && <li className="text-ink-soft">불러오는 중…</li>}
-          </ol>
-          <label className="mt-2 text-[11px] font-bold text-ink-soft">
-            닉네임 (다음 기록부터 반영)
-            <input
-              className="mt-1 w-full rounded-[8px] border-2 border-ink bg-paper px-2 py-1 text-[13px] text-ink"
-              value={nick}
-              maxLength={12}
-              onChange={(e) => {
-                setNick(e.target.value);
-                setNickname(e.target.value);
-              }}
-            />
-          </label>
-          <div className="mt-2 text-[11px] font-bold text-ink-soft">공유 코드</div>
-          <div className="flex items-center gap-1">
-            <code className="flex-1 truncate rounded-[8px] border-2 border-ink bg-paper px-2 py-1 text-[12px]">{code || '생성 중…'}</code>
-            <button className="btn h-8 px-2 text-[12px]" onClick={copy} disabled={!code}>
-              {copied ? '복사됨' : '복사'}
-            </button>
-          </div>
-        </div>
+        <Workshop embedded/>
       </div>
     </div>
   );

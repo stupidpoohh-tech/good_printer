@@ -13,7 +13,8 @@ it('selects by direction at either stage size',()=>{
 it('rejects ambiguous, short, slow, reversed and stale gestures',()=>{
   expect(aim(380,100,80,[50,150])).toBe(-1);
   expect(aim(490,100,8)).toBe(-1);
-  expect(aim(430,100,100)).toBe(-1);
+  expect(aim(430,100,100)).toBe(0);
+  expect(aim(465,100,100)).toBe(-1);
   expect(aim(600,100,60)).toBe(-1);
   expect(aim(380,100,140)).toBe(-1);
   expect(aim(380,180,70)).toBe(-1);

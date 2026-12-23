@@ -78,7 +78,7 @@ const SMALL_TALK = [
 const FORM_TALK: Partial<Record<FormId, string[]>> = {
   draft: ['이번에는 한번에 통과해야 할 텐데요…', '결재 세 번째 올리는 거예요. 하하…'],
   expense: ['이번 달 법카 정산이 밀렸어요…', '영수증 붙이다가 손 베일 뻔했어요.'],
-  proposal: ['오늘 오후에 PT 있어요. 떨려요…', '임원 보고용이라 넉넉히 필요해요!'],
+  proposal: ['오늘 오후에 PT 있어요. 떨려요…', '오후에 보고가 있어요.'],
   official: ['대외 발송 건이에요. 중요해요!', '협력사에 오늘 꼭 보내야 해요.'],
   label: ['택배 보낼 게 산더미예요…', '행사 명찰 붙이는 날이에요!'],
 };
@@ -93,7 +93,7 @@ function buildChat(rng: () => number, kind: JobKind, formId: FormId): string {
 }
 
 export function buildSpeech(o: Pick<Order, 'kind' | 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple' | 'urgent' | 'revised'>): string {
-  const head = o.urgent ? '급해요! ' : o.revised ? '한 부 더해서 ' : '';
+  const head = o.revised ? '아, 한 부 더요! ' : o.urgent ? '급해요! ' : '';
   if (o.kind === 'scan') {
     return `${head}이 ${getForm(o.formId).name} ${o.color === 'color' ? '컬러로' : '흑백으로'} 스캔 부탁해요.${o.duplex === 'duplex' ? ' 앞뒤 다요.' : ''}`;
   }

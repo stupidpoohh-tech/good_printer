@@ -136,6 +136,8 @@ export interface SpoolState {
   sheets: number;
   /** 지금까지 급지대에서 빠진 장수 */
   fed: number;
+  /** One more copy from the cached job. Only the extra copy consumes supplies. */
+  previousCopies?: number;
 }
 
 export interface StapleState {
@@ -533,12 +535,19 @@ function bind(s: GameState, outcome: StapleOutcome): GameState {
   };
 }
 
+export function needsExtra(doc:Doc){
+  return doc.at==='outlet' && !doc.staple && doc.order.revised===true &&
+    doc.job.mode!=='scan' && doc.job.copies+1===doc.order.copies;
+}
+
 /** 출력이 끝난 작업을 배출구로. 배출구가 막혀 있으면 사라지지 않고 기다림 */
 function eject(s: GameState): GameState {
   if (!s.printing || !s.job) return s;
   if (docAt(s, 'outlet')) return s.ejectWaiting ? s : notice({ ...s, ejectWaiting: true }, '배출구가 막혔어요! 서류를 옮겨 주세요');
   const order: Order = { ...s.printing, original: s.printing.original ? 'out' : undefined };
-  const doc: Doc = { order, job: s.job, at: 'outlet', staple: null };
+  const previous=s.spool?.previousCopies ?? 0;
+  const job=previous ? {...s.job,copies:previous+s.job.copies} : s.job;
+  const doc: Doc = { order, job, at: 'outlet', staple: null };
   return pushFx({ ...s, docs: [...s.docs, doc], spool: null, printing: null, job: null, ejectWaiting: false, glass: s.glass === order.id ? null : s.glass }, 'eject');
 }
 
@@ -616,7 +625,7 @@ function tick(state: GameState, rawDt: number): GameState {
           order.urgent = true;
           order.patience = order.patienceMax = URGENT_PATIENCE;
           order.speech = buildSpeech(order);
-          s = notice(s, '긴급 주문 #' + id + ' · 정확히 처리하면 팁 +500원');
+          s = notice(s, '긴급 주문 · 정확히 처리하면 팁 +500원');
         }
         order.tint = nextTint(s);
         s = pushFx({ ...s, queue: [...s.queue, order] }, 'arrive');
@@ -642,7 +651,7 @@ function tick(state: GameState, rawDt: number): GameState {
       o = { ...o, copies: o.copies + 1, revised: true };
       o.tags = buildTags(o);
       o.speech = buildSpeech(o);
-      s = notice(s, '#' + o.id + ' 한 부 더 부탁해요! 총 ' + o.copies + '부');
+      s = notice(s, o.customer.name + ' · 한 부 더요! 총 ' + o.copies + '부');
     }
     s.active = o;
     if (o.patience <= 0) {
@@ -668,7 +677,7 @@ function tick(state: GameState, rawDt: number): GameState {
           log: [...s.log, ...walk],
           stats: { ...s.stats, walkouts: s.stats.walkouts + expired.length },
         },
-        '#' + expired.map((o) => o.id).join(', #') + ' 대기 시간 초과',
+        expired.map((o) => o.customer.name).join(', ') + ' 대기 시간 초과',
       ),
       'walkout',
     );
@@ -707,10 +716,17 @@ function tick(state: GameState, rawDt: number): GameState {
   }
   if (s.ejectWaiting && !docAt(s, 'outlet')) s = eject(s);
   if (s.spool && s.printing && s.job && !s.fault && !s.ejectWaiting) {
-    const printing = s.printing;
+    let printing = s.printing;
     const sp = s.spool;
     const job = s.job;
     const elapsed = Math.min(sp.duration, sp.elapsed + dt);
+    if (printing.id%10===8 && !printing.revised && printing.kind!=='scan' &&
+        printing.copies<MAX_COPIES && elapsed>=sp.duration*.55){
+      printing={...printing,revised:true,copies:printing.copies+1};
+      printing.tags=buildTags(printing);
+      printing.speech=buildSpeech(printing);
+      s=notice({...s,printing}, printing.customer.name+' · 아, 한 부 더요! 총 '+printing.copies+'부');
+    }
     const jamAt = sp.duration * 0.4;
     if (!s.upgrades.pro && sp.sheets > 0 && sp.elapsed < jamAt && elapsed >= jamAt && s.runs % 12 === 4) {
       s = pushFx({ ...s, fault: 'jam', spool: { ...sp, elapsed } }, 'deny');
@@ -827,7 +843,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     }
     case 'PLACE': {
       if (!isPlaying(state) || state.held === null) return state;
-      if (state.glass !== null) return deny(state, `스캐너에 #${state.glass} 원본이 있어요`);
+      if (state.glass !== null) return deny(state, `스캐너에 다른 원본이 있어요`);
       const id = state.held;
       return pushFx(patchOrder({ ...state, held: null, glass: id }, id, { original: 'glass' }), 'place');
     }
@@ -850,19 +866,20 @@ function reduceGame(state: GameState, action: GameAction): GameState {
 
     case 'PRINT': {
       if (!isPlaying(state)) return state;
-      const s = state.settings;
+      const extra=state.docs.find(needsExtra);
+      const s = extra ? {...extra.job,copies:1} : state.settings;
       if (state.spool) return deny(state, state.level >= 2 ? '복합기는 한 번에 한 작업만 · 다음 설정은 미리 해 두세요' : '작업 중이에요');
-      if (state.level === 2 && state.docs.length) return deny(state, '앞 주문 서류를 먼저 손님께 건네 주세요');
-      if (docAt(state, 'outlet')) return deny(state, '배출구의 서류를 먼저 옮겨 주세요');
+      if (!extra && state.level === 2 && state.docs.length) return deny(state, '앞 주문 서류를 먼저 손님께 건네 주세요');
+      if (!extra && docAt(state, 'outlet')) return deny(state, '배출구의 서류를 먼저 옮겨 주세요');
       const taken = new Set(state.docs.map((w) => w.order.bay));
-      const bay = Array.from({ length: READY_LIMIT }, (_, i) => i).find((i) => !taken.has(i));
+      const bay = extra?.order.bay ?? Array.from({ length: READY_LIMIT }, (_, i) => i).find((i) => !taken.has(i));
       if (bay === undefined) return deny(state, '수령 자리가 찼어요. 서류를 먼저 건네 주세요');
-      const o = state.active;
+      const o = extra?.order ?? state.active;
       if (!o) return deny(state, '대기 중인 주문이 없습니다');
       if (s.mode === 'print') {
         if (!s.formId) return deny(state, '서식을 먼저 선택하세요');
-      } else if (state.glass !== o.id) {
-        if (state.glass !== null) return deny(state, `스캐너 위 원본은 #${state.glass} 것이에요`);
+      } else if (!extra && state.glass !== o.id) {
+        if (state.glass !== null) return deny(state, `다른 손님의 원본이에요`);
         if (o.original === 'customer') return deny(state, '손님 원본을 스캐너로 끌어다 올려 주세요');
         if (state.held === o.id) return deny(state, '원본을 스캐너에 올려 주세요');
         return deny(state, '이 주문은 원본이 없어요 · 인쇄 모드로 바꿔 주세요');
@@ -884,15 +901,16 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const printingState: GameState = {
           ...state,
           runs,
-          active: null,
+          active: extra ? state.active : null,
+          docs: extra ? state.docs.filter(d=>d!==extra) : state.docs,
           printing: { ...o, greet: 0, bay },
           job,
-          settings: { ...DEFAULT_SETTINGS },
+          settings: extra ? state.settings : { ...DEFAULT_SETTINGS },
           toner,
           fault: null,
-          spool: { elapsed: 0, duration: jobDuration(state, job), pages: pagesOf(job), sheets, fed: 0 },
+          spool: { elapsed: 0, duration: jobDuration(state, job), pages: pagesOf(job), sheets, fed: 0, previousCopies:extra?.job.copies },
       };
-      return pushFx(canServeNext(printingState) ? takeOrder(printingState) : printingState, s.mode === 'scan' ? 'scan' : 'print');
+      return pushFx(!extra && canServeNext(printingState) ? takeOrder(printingState) : printingState, s.mode === 'scan' ? 'scan' : 'print');
     }
 
     case 'MOVE_DOC': {
@@ -902,7 +920,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       const to = action.to;
       if (to === 'stapler') {
         const other = docAt(state, 'stapler');
-        if (other) return deny(state, `스테이플러에 #${other.order.id} 서류가 있어요`);
+        if (other) return deny(state, `스테이플러에 ${other.order.customer.name} 서류가 있어요`);
         if (doc.job.mode === 'scan') return deny(state, '스캔은 원본만 돌려주면 돼요');
         if (doc.staple) return deny(state, '이미 철심을 찍은 서류예요');
       }
@@ -938,7 +956,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           ? [...state.docs].sort((a, b) => order.indexOf(a.at) - order.indexOf(b.at))[0]
           : state.docs.find((r) => r.order.id === action.id);
       if (!item) return state;
-      if (action.recipient !== undefined && action.recipient !== item.order.id) return deny(state, '#' + item.order.id + ' 손님에게 건네주세요.');
+      if (action.recipient !== undefined && action.recipient !== item.order.id) return deny(state, item.order.customer.name + ' 손님에게 건네주세요.');
       const rest = state.docs.filter((d) => d !== item);
       const next: GameState = { ...state, docs: rest, gauge: item.at === 'stapler' ? null : state.gauge };
       const settled = settle(next, item);
@@ -1004,7 +1022,7 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       // 손님 원본을 끌어서 바로 스캐너 유리에 올림
       const o = state.active;
       if (!isPlaying(state) || !o || o.original !== 'customer') return state;
-      if (state.glass !== null) return deny(state, `스캐너에 #${state.glass} 원본이 있어요`);
+      if (state.glass !== null) return deny(state, `스캐너에 다른 원본이 있어요`);
       return pushFx({ ...state, glass: o.id, held: null, active: { ...o, original: 'glass', greet: 0 } }, 'place');
     }
     case 'RETURN_ORIGINAL': {

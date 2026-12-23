@@ -73,22 +73,36 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await until('.visitor.speaking');
     await click('.shop-bubble');
     await click('.reams button');
+    await click('.second-shelf');
+    await until('.reams.alternate');
+    await click('.second-shelf');
     await click('.five');
     expect(await read("document.querySelector('.quantity .count').textContent")).toBe('6');
     await click('.print-now');
     await until('.moving-page');
     await until('.at-outlet');
     await wait(350);
-    await drag('.at-outlet','.staple-zone');
-    await until('.on-stapler');
-    await click('.staple-zone');
-    await until('.stamp-effect');
-    await drag('.on-stapler','.receiver');
+    expect(await read("!!document.querySelector('.staple-zone')")).toBe(false);
+    expect(await read("/#[0-9]+/.test(document.body.innerText)")).toBe(false);
+    await drag('.at-outlet','.receiver');
     await until('.departing .carried');
     expect(await read("!!document.querySelector('.drag-ghost,.on-stapler')")).toBe(false);
-    console.log('UIQA physical print, bind, handoff OK');
+    console.log('UIQA first day print and handoff OK');
     await size(375,667);
     await wait(500);
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    const swipe=async(dx:number)=>{
+      const pos=await center('.reams');
+      for(const i of [0,1,2,3])await send('Input.dispatchTouchEvent',{
+        type:i?'touchMove':'touchStart',touchPoints:[{x:pos.x+i*dx,y:pos.y}]});
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await wait(220);
+    };
+    await swipe(-26);
+    await until('.reams.alternate');
+    await swipe(26);
+    await until('.reams:not(.alternate)');
+    console.log('UIQA mobile shelf swipe OK');
     await until('.visitor.speaking');
     await click('.shop-bubble');
     await click('.reams button');
@@ -118,6 +132,30 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await click('[aria-label="일시정지"]');
     await click('.panel button:nth-of-type(3)');
     expect(await read("!!document.querySelector('.prefs')")).toBe(true);
+    // Only this local Vite test tab uses accelerated fixtures.
+    const fixture=async(patch:string)=>send('Runtime.evaluate',{awaitPromise:true,
+      expression:"import('/src/state/store.ts').then(({useGameStore:s})=>s.setState(({game:g})=>({game:{...g,"+patch+"}})))"});
+    await click('.prefs header button');
+    await fixture("paused:false,day:3,runs:3");
+    await until('.visitor.speaking');
+    await click('.reams button');
+    await click('.print-now');
+    await until('.jam-sheet');
+    const jam=await center('.jam-sheet');
+    for(const i of [0,1,2,3])await send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x:jam.x,y:jam.y+i*16}]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await until('.at-outlet');
+    await wait(320);
+    await drag('.at-outlet','.staple-zone');
+    await until('.on-stapler');
+    await click('.staple-zone');
+    await until('.stamp-effect');
+    await fixture("closed:true,clock:g.dayLength+200,queue:[],active:null,docs:[],gauge:null,settlementTimer:0,handoff:null,wallet:999999");
+    await until('.inline-store');
+    expect(await read("document.body.innerText.includes('랭킹')")).toBe(false);
+    await click('.inline-store li button:not(:disabled)');
+    await until('.inline-store li.owned');
+    console.log('UIQA jam, binding, end shop OK');
     await send('Page.reload');
     await wait(1800);
     expect(await read("!!document.querySelector('.open-shop')")).toBe(true);
@@ -131,4 +169,4 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     chrome.kill();
     await server.close();
   }
-},65000);
+},95000);

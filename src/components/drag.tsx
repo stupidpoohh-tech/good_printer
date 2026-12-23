@@ -63,9 +63,9 @@ function drop(p: DragPayload, target:string): void {
 function miss(p: DragPayload, target: string) {
   const dispatch = useGameStore.getState().dispatch;
   if (p.kind === 'doc' && (target.startsWith('pickup-') || target.startsWith('bay-'))) {
-    dispatch({ type: 'HINT', text: '#' + p.id + ' 손님에게 건네주세요.' });
+    dispatch({ type: 'HINT', text: '같은 색 표시의 손님에게 건네주세요.' });
   } else if (p.kind === 'glass' && target) {
-    dispatch({ type: 'HINT', text: '#' + p.id + ' 손님에게 돌려주세요.' });
+    dispatch({ type: 'HINT', text: '원본을 맡긴 손님에게 돌려주세요.' });
   } else if (p.kind === 'toner' && target.startsWith('toner-')) {
     const c = p.ch.toUpperCase();
     dispatch({ type: 'HINT', text: `${c} 토너는 ${c} 칸에 넣어 주세요` });
@@ -122,6 +122,7 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
     e.preventDefault();
     const sx = e.clientX;
     const sy = e.clientY;
+    const fromStapler=e.currentTarget.classList.contains("on-stapler");
     const origin=e.currentTarget.getBoundingClientRect();
     let started = false;
     cleanup.current();
@@ -171,11 +172,20 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
       if (!started) return;
       let t = targetAt(ev.clientX, ev.clientY - (touch ? h * 0.55 : 0)) ?? targetAt(ev.clientX, ev.clientY);
       let thrown=false;
-      if(!t && p.kind==='doc'){
+      if(p.kind==='doc' && (!t || (t.dataset.drop==='stapler' && fromStapler))){
         record(ev);
         const people=Array.from(document.querySelectorAll<HTMLElement>('.receiver[data-drop^="pickup-"]'));
-        const index=flickIndex(samples,people.map(el=>el.getBoundingClientRect()),scale);
-        if(index>=0){ t=people[index]; thrown=true; }
+        const boxes=people.map(el=>el.getBoundingClientRect());
+        const own=people.findIndex(el=>accepts(p,el.dataset.drop!));
+        const box=boxes[own];
+        if(box){
+          // Accept the space around a pet's paws, and a broad throw in its direction.
+          const gap=Math.hypot(Math.max(0,box.left-ev.clientX,ev.clientX-box.right),
+            Math.max(0,box.top-ev.clientY,ev.clientY-box.bottom));
+          if(gap<=Math.max(20,42*scale) || flickIndex(samples,[box],scale)===0){
+            t=people[own]; thrown=true;
+          }
+        }
       }
       setHover(null);
       delete document.body.dataset.dragging;

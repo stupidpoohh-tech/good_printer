@@ -123,7 +123,7 @@ function UpgradeIcon({ id }: { id: UpgradeId }) {
 }
 
 /** 장비 구매: 번 돈으로 제본실을 업그레이드 */
-export function Workshop() {
+export function Workshop({embedded=false}:{embedded?:boolean}) {
   const open = useGameStore((s) => s.ui.shopOpen);
   const setUi = useGameStore((s) => s.setUi);
   const [career, setCareer] = useState(loadCareer);
@@ -134,7 +134,7 @@ export function Workshop() {
       setBought(null);
     }
   }, [open]);
-  if (!open) return null;
+  if (!open && !embedded) return null;
   const buy = (id: UpgradeId) => {
     const next = buyUpgrade(career, id);
     if (!next) return;
@@ -142,11 +142,10 @@ export function Workshop() {
     setCareer(next);
     setBought(id);
   };
-  return (
-    <div className="absolute inset-0 z-[60] flex items-center justify-center bg-night/55" onClick={() => setUi({ shopOpen: false })}>
-      <div className="anim-pop workshop" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="장비 구매">
+  const panel=(
+      <div className={embedded?'workshop inline-store':'anim-pop workshop'} onClick={(e) => e.stopPropagation()} role={embedded?'region':'dialog'} aria-label="장비 구매">
         <header>
-          <h2>제본실 장비 구매</h2>
+          <h2>{embedded?'장비 상점':'제본실 장비 구매'}</h2>
           <div className="wallet">
             보유 <b>{won(career.wallet)}</b>
           </div>
@@ -173,10 +172,10 @@ export function Workshop() {
             );
           })}
         </ul>
-        <button className="close" onClick={() => setUi({ shopOpen: false })}>
+        {!embedded && <button className="close" onClick={() => setUi({ shopOpen: false })}>
           닫기
-        </button>
+        </button>}
       </div>
-    </div>
   );
+  return embedded ? panel : <div className="absolute inset-0 z-[60] flex items-center justify-center bg-night/55" onClick={() => setUi({ shopOpen: false })}>{panel}</div>;
 }

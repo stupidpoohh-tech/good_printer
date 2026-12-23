@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
-import { MAX_COPIES, SUPPLY_LIMIT, TONER_STOCK_LIMIT, formatClock, paperName, type Doc, type GameState } from '../state/gameMachine';
+import { needsExtra, MAX_COPIES, SUPPLY_LIMIT, TONER_STOCK_LIMIT, formatClock, paperName, type Doc, type GameState } from '../state/gameMachine';
 import { tintHex } from '../data/tints';
 import { useNotebook } from '../utils/notebook';
 import { RewardPop, useCountUp } from './Rewards';
@@ -140,11 +140,11 @@ function Sheet({ lines = 4, stapled = false }: { lines?: number; stapled?: boole
   );
 }
 
-/** 주문 색 인덱스 스티커 + 번호 (색만으로 구분하지 않도록 늘 번호와 함께) */
-export function OrderTag({ id, tint, className = '' }: { id: number; tint?: number; className?: string }) {
+/** 주문 색 인덱스 */
+export function OrderTag({ tint, className = '' }: { id: number; tint?: number; className?: string }) {
   return (
     <span className={'otag ' + className} style={{ '--tint': tintHex(tint) } as React.CSSProperties}>
-      #{id}
+
     </span>
   );
 }
@@ -171,7 +171,7 @@ export function DocStack({ order, job, stapled = false }: { order: Order; job?: 
         <rect className="index" x="33" y="13" width="9" height="11" stroke="#111" strokeWidth="2" />
         {stapled && <path d="M4 9l8-5" stroke="#111" strokeWidth="3" />}
       </svg>
-      <b>#{order.id}</b>
+
     </span>
   );
 }
@@ -235,6 +235,7 @@ function stepsOf(o: Order, g: Pick<GameState, 'printing' | 'docs' | 'glass' | 'h
   if (o.kind !== 'print')
     out.push({ label: '원본', state: doc || printing || g.glass === o.id ? 'done' : g.held === o.id ? 'doing' : 'todo' });
   out.push({ label: o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사' : '출력', state: doc ? 'done' : printing ? 'doing' : 'todo' });
+  if(doc && needsExtra(doc))return [...out,{label:'1부 추가',state:'doing'}];
   if (o.staple) out.push({ label: '스테이플', state: doc?.staple ? 'done' : doc?.at === 'stapler' ? 'doing' : 'todo' });
   out.push({ label: '전달', state: doc && (doc.at === 'counter' || (!o.staple && doc.at === 'outlet') || doc.staple) ? 'doing' : 'todo' });
   return out;
@@ -261,7 +262,7 @@ function Tickets() {
         const steps = stepsOf(o, { printing, docs, glass, held });
         const stalled = printing?.id === o.id && !!fault;
         const urgent = o.urgent || o.patience < 9;
-        const label = '주문서 ' + o.id + '번 ' + o.tags.join(' ') + ' · ' + steps.map((st) => st.label + (st.state === 'done' ? ' 완료' : st.state === 'doing' ? ' 진행 중' : '')).join(', ');
+        const label = '주문서 ' + o.customer.name + ' ' + o.tags.join(' ') + ' · ' + steps.map((st) => st.label + (st.state === 'done' ? ' 완료' : st.state === 'doing' ? ' 진행 중' : '')).join(', ');
         return (
           <button
             key={o.id}
@@ -274,7 +275,7 @@ function Tickets() {
             onClick={() => !inWork && dispatch({ type: 'PICK', id: o.id })}
           >
             <b className="tab">
-              <Pet order={o} waiting={!inWork} />#{o.id} {o.urgent ? '긴급' : o.revised ? '변경' : !inWork && drafts[o.id]?.formId ? '✎' : ''}
+              <Pet order={o} waiting={!inWork} /> {o.urgent ? '긴급' : o.revised ? '변경' : !inWork && drafts[o.id]?.formId ? '✎' : ''}
             </b>
             <strong>{kindName(o)}</strong>
             <small>
@@ -311,7 +312,7 @@ function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: D
       className={'doc-item ' + className + (lifted ? ' lifted' : '')}
       aria-pressed={selected}
       title="서류를 끌어 옮기거나 손님 쪽으로 빠르게 튕겨 주세요"
-      aria-label={where + '의 #' + id + ' 서류 · ' + doc.order.customer.name + (doc.staple ? ' · 철심 찍음' : '') + ' · 끌어서 옮기기 또는 손님 쪽으로 튕기기'}
+      aria-label={where + '의 서류 · ' + doc.order.customer.name + (doc.staple ? ' · 철심 찍음' : '') + ' · 끌어서 옮기기 또는 손님 쪽으로 튕기기'}
       {...bind}
       onClick={() => {
         if (!useDrag.getState().ghost) onTap?.();
@@ -322,10 +323,10 @@ function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: D
   );
 }
 
-function OriginalOffer({ id }: { id: number }) {
+function OriginalOffer() {
   const { lifted, bind } = useDraggable({ kind: 'original' }, <Sheet lines={5} />, [44, 56]);
   return (
-    <div className={'original-offer' + (lifted ? ' lifted' : '')} aria-label={`#${id} 원본, 스캐너로 끌어 올리기`} {...bind}>
+    <div className={'original-offer' + (lifted ? ' lifted' : '')} aria-label="원본, 스캐너로 끌어 올리기" {...bind}>
       <Sheet lines={5} />
       <b>
         원본 <small>→ 스캐너로</small>
@@ -334,12 +335,12 @@ function OriginalOffer({ id }: { id: number }) {
   );
 }
 
-function HeldOriginal({ id }: { id: number }) {
+function HeldOriginal() {
   const { lifted, bind } = useDraggable({ kind: 'held' }, <Sheet lines={5} />, [44, 56]);
   return (
     <div className={'in-hand' + (lifted ? ' lifted' : '')} {...bind}>
       <Sheet lines={5} />
-      <b>#{id} 원본</b>
+      <b>원본</b>
     </div>
   );
 }
@@ -421,7 +422,7 @@ function Counter() {
             <div className="desk" aria-hidden="true" />
             <WallClock />
             <SupplyShelf />
-            {handoff && !handoff.result.walkout && <div className="thank-you" role="status">#{handoff.order.id} {handoff.line}</div>}
+            {handoff && !handoff.result.walkout && <div className="thank-you" role="status">{handoff.line}</div>}
             {handoff && <RewardPop key={'pay-'+handoff.order.id} handoff={handoff}/>}
             <div className="visitors">
               {people.map(o=>{
@@ -436,7 +437,7 @@ function Counter() {
                 const role=exiting?'퇴장':receipt?'수령':queueIndex>=0?'대기':'접수';
                 return <button key={id} className={'visitor '+(receipt?'receiver':queueIndex>=0?'queued':'speaking')+
                   (highlight?' beckon':'')+(exiting?(receipt?' departing':' walking-out'):'')+(o.patience<9?' impatient':'')}
-                  style={{left:center+'%'}} aria-label={role+' 손님 '+id+'번 '+o.customer.name}
+                  style={{left:center+'%'}} aria-label={role+' 손님 '+o.customer.name}
                   data-drop={exiting?undefined:receipt?'pickup-'+id:owner?'owner-'+id:'visitor-'+id}
                   onClick={()=>{
                     if(exiting || useDrag.getState().ghost)return;
@@ -448,7 +449,7 @@ function Counter() {
                     else if(o===order && greeting)dispatch({type:'SKIP_GREET'});
                   }}>
                   <Pet order={o} waiting={!exiting && (!receipt || done)}/>
-                  {!exiting && <b className="otag" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>{o.patience<9?'! ':''}#{id}</b>}
+                  {!exiting && <b className="otag" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>{o.patience<9?'!':''}</b>}
                   {meetFx && meetFx.who===o.customer.id && o===order && <MeetBurst key={meetFx.id}/>}
                   {exiting && receipt && !handoff?.result.walkout && <span className="carried"><DocStack order={o} stapled={!!handoff?.result.staple}/></span>}
                 </button>;
@@ -460,11 +461,11 @@ function Counter() {
               return <div key={o.id} className="desk-place" style={{left:(66.5+13*o.bay!)+'%'}} data-drop={here?undefined:'bay-'+o.id}>
                 {here?<DraggableDoc doc={item} selected={selected===o.id}
                   onTap={()=>choose(chosen===o.id?null:o.id)}/>:
-                  selected===o.id && <span className="place-guide" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>#{o.id} 놓기</span>}
+                  selected===o.id && <span className="place-guide" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>놓기</span>}
               </div>;
             })}
-            {order?.original==='customer' && <OriginalOffer key={'orig-'+order.id} id={order.id}/>}
-            {held!==null && <HeldOriginal id={held}/>}
+            {order?.original==='customer' && <OriginalOffer key={'orig-'+order.id}/>}
+            {held!==null && <HeldOriginal/>}
             {order && <div key={'talk-'+order.id+(greeting?'g':'r')} className={'shop-bubble anim-pop'+(greeting?' greeting':'')}
               aria-live="polite" onClick={()=>greeting && dispatch({type:'SKIP_GREET'})}>
               {bubble}
@@ -482,6 +483,8 @@ function Shelf() {
   const mode = useGame((g) => g.settings.mode);
   const dispatch = useGameStore((s) => s.dispatch);
   const [more, setMore] = useState(false);
+  const gesture=useRef<{x:number;y:number;id:number}|null>(null);
+  const swiped=useRef(false);
   const forms = more ? FORMS.filter((f) => f.trapOf) : MAIN_FORMS;
   const off = mode !== 'print';
   if(off)return <section className="shop-shelf scan-bed" aria-label="스캐너 유리" data-drop="glass">
@@ -489,12 +492,29 @@ function Shelf() {
     <span className="scan-caption">{mode==='copy'?'복사':'스캔'} · 원본대</span>
   </section>;
   return (
-    <section className="shop-shelf" aria-label="서식 선택">
+    <section className="shop-shelf" aria-label="서식 선택"
+      onPointerDown={e=>{
+        swiped.current=false;
+        if(e.isPrimary && e.pointerType!=='mouse')gesture.current={x:e.clientX,y:e.clientY,id:e.pointerId};
+      }}
+      onPointerMove={e=>{
+        const g=gesture.current;
+        if(!g||g.id!==e.pointerId)return;
+        const dx=e.clientX-g.x;
+        if(Math.abs(dx)<28||Math.abs(dx)<Math.abs(e.clientY-g.y)*1.3)return;
+        gesture.current=null;
+        swiped.current=true;
+        setMore(dx<0);
+      }}
+      onPointerCancel={()=>{gesture.current=null}}
+      onPointerUp={()=>{gesture.current=null}}
+      onClickCapture={e=>{if(e.detail && swiped.current){e.stopPropagation();e.preventDefault();swiped.current=false}}}>
+
       <h2>서식 선택</h2>
       <button className="second-shelf" onClick={() => setMore(!more)}>
         {more ? '‹ 기본 서식' : '다른 서식 ›'}
       </button>
-      <div className={more ? 'reams alternate' : 'reams'}>
+      <div key={String(more)} className={more ? 'reams alternate' : 'reams'}>
         {forms.map((f) => {
           const n = MAIN_FORMS.findIndex((m) => m.id === (f.trapOf ?? f.id));
           return (
@@ -649,6 +669,7 @@ function SupplyMenu({ close }: { close: () => void }) {
 function Controls() {
   const s = useGame((g) => g.settings);
   const busy = useGame((g) => !!g.spool);
+  const extra=useGame(g=>g.docs.find(needsExtra));
   const outletFull = useGame((g) => g.docs.some((d) => d.at === 'outlet'));
   const waitHand = useGame((g) => g.level === 2 && g.docs.length > 0);
   const full = useGame((g) => g.docs.length >= 3) || outletFull || waitHand;
@@ -657,7 +678,7 @@ function Controls() {
   const dispatch = useGameStore((st) => st.dispatch);
   const scan = s.mode === 'scan';
   const ready = s.mode === 'print' ? !!s.formId : !!active && glass === active.id;
-  const canPrint = !!active && ready && !busy && !full;
+  const canPrint = !busy && (!!extra || (!!active && ready && !full));
   const minus = useRepeat(() => dispatch({ type: 'ADJUST_COPIES', delta: -1 }));
   const plus = useRepeat(() => dispatch({ type: 'ADJUST_COPIES', delta: 1 }));
   const readout =
@@ -666,7 +687,7 @@ function Controls() {
         ? getForm(s.formId).name + ' · ' + s.copies + '부'
         : '서식 선택'
       : glass !== null
-        ? `원본 #${glass}` + (scan ? ' 스캔' : ' · ' + s.copies + '부')
+        ? '원본' + (scan ? ' 스캔' : ' · ' + s.copies + '부')
         : '원본을 올려 주세요';
   return (
     <section className="shop-controls" aria-label="복합기 설정">
@@ -720,11 +741,11 @@ function Controls() {
           {active && <OrderTag id={active.id} tint={active.tint} className="configuring" />}
           {readout} ↺
         </button>
-        <button className="print-now" disabled={!canPrint} onClick={() => dispatch({ type: 'PRINT' })}>
+        <button className={'print-now'+(extra?' extra-copy':'')} disabled={!canPrint} onClick={() => dispatch({ type: 'PRINT' })}>
           <svg aria-hidden="true" viewBox="0 0 28 26" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
             <path d="M6 9V2H22V9M6 20H2V9H26V20H22M6 15H22V24H6ZM9 19H19" />
           </svg>
-          {busy ? '작업 중' : outletFull ? '배출구 먼저' : full ? '전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
+          {busy ? '작업 중' : extra ? '1부 추가' : outletFull ? '배출구 먼저' : full ? '전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
         </button>
       </div>
     </section>
@@ -737,7 +758,6 @@ function PrinterStatus() {
   const job = useGame((g) => g.job);
   const fault = useGame((g) => g.fault);
   const blocked = useGame((g) => g.ejectWaiting);
-  const dispatch = useGameStore((s) => s.dispatch);
   if (!spool || !printing || !job) return null;
   return (
     <div className={'press-progress ' + (fault || blocked ? 'jammed' : '')} role="status">
@@ -746,7 +766,7 @@ function PrinterStatus() {
           <OrderTag id={printing.id} tint={printing.tint} /> 출력 완료 · 배출구를 비워 주세요 ↓
         </div>
       ) : fault === 'jam' ? (
-        <button onClick={() => dispatch({ type: 'FIX', fault })}>용지 걸림!  ↗ 눌러서 종이 빼기</button>
+        <div className="need-paper">용지 걸림! 배출구의 종이를 아래로 당겨 주세요 ↓</div>
       ) : fault === 'paper' ? (
         <div className="need-paper">{paperName(job.paper)} 용지 없음 · 용지 묶음을 급지대로 끌어 주세요 ↓</div>
       ) : (
@@ -790,7 +810,7 @@ function ScannerGlass() {
     <div className={'scanner-glass' + (working ? ' working' : '') + (lifted ? ' lifted' : '')} data-drop="glass" title="끌어서 손님에게 돌려주기" {...bind}>
       <Sheet lines={5} />
       <b>
-        #{glass} 원본 · {working ? (job?.mode === 'scan' ? '스캔 중' : '복사 중') : '대기'}
+        원본 · {working ? (job?.mode === 'scan' ? '스캔 중' : '복사 중') : '대기'}
       </b>
     </div>
   );
@@ -818,6 +838,37 @@ function MachineLid(){
   </div>;
 }
 
+function JamSheet(){
+  const dispatch=useGameStore(s=>s.dispatch);
+  const grip=useRef<{pointer:number;y:number;length:number}|null>(null);
+  const [pull,setPull]=useState(0);
+  const reset=()=>{grip.current=null;setPull(0)};
+  return <button className="jam-sheet" aria-label="걸린 종이 아래로 당기기"
+    style={{transform:'translateY('+pull*62+'%) rotate('+(pull*7-5)+'deg)'}}
+    onPointerDown={e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      grip.current={pointer:e.pointerId,y:e.clientY,length:Math.max(20,e.currentTarget.getBoundingClientRect().height*.52)};
+    }}
+    onPointerMove={e=>{
+      const g=grip.current;
+      if(!g||g.pointer!==e.pointerId)return;
+      const distance=Math.max(0,(e.clientY-g.y)/g.length);
+      if(distance>=1){reset();dispatch({type:'FIX',fault:'jam'})}
+      else setPull(distance);
+    }}
+    onLostPointerCapture={reset} onPointerCancel={reset} onPointerUp={reset}
+    onClick={e=>{if(e.detail===0)dispatch({type:'FIX',fault:'jam'})}}>
+    <svg viewBox="0 0 100 76" aria-hidden="true" fill="white" stroke="#111" strokeWidth="3">
+      <path d="M14 3H94L85 27L91 34L83 39L78 69L57 66L42 72L4 66L10 38L5 32L12 27Z"/>
+      <path d="M12 27L41 31L55 25L85 27L91 34L57 32L42 39L10 38L5 32Z" fill="#ddd"/>
+      <path d="M24 12H73M23 20H60" />
+      <path d="M46 42V61M36 52L46 62L56 52" fill="none" stroke="#c32939" strokeWidth="5"/>
+    </svg>
+  </button>;
+}
+
 function PaperFeed() {
   const spool = useGame((g) => g.spool);
   const fault = useGame((g) => g.fault);
@@ -839,14 +890,14 @@ function PaperFeed() {
   return (
     <div className="slot">
       <svg aria-hidden="true" viewBox="0 0 200 130" className="feed">
-        {feeding && <path d="M2 8L9 14M5 31H0M191 14L198 8M195 31H200" fill="none" stroke="#111" strokeWidth="4" opacity={step<.5?1:0}/>} 
+        {feeding && fault!=='jam' && <path d="M2 8L9 14M5 31H0M191 14L198 8M195 31H200" fill="none" stroke="#111" strokeWidth="4" opacity={step<.5?1:0}/>} 
         <rect x="14" y="10" width="172" height="31" rx="3" fill="#111" />
         <rect x="24" y="19" width="151" height="4" fill="#666" />
         <svg y="25" width="200" height="105" overflow="hidden">
           {Array.from({ length: stack }, (_, i) => (
             <path key={i} transform={'translate('+ (i%2 ? -2 : 1) +' ' + (16 - i * 4) + ')'} d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4" />
           ))}
-          {feeding && (
+          {feeding && fault!=='jam' && (
             <g transform={'translate('+drift+' ' + (Math.round((step - 1) * 84)+drop) + ') skewX('+(-drift*.6)+')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
               <path d={'M37 -4H164L141 81Q74 '+(81+flex)+' 9 81Z'} fill="white" stroke="#111" strokeWidth="4" />
               {flex>2 && <path d={'M10 80Q74 '+(81+flex)+' 140 80L142 74Q74 '+(74+flex)+' 12 74Z'} fill="#ddd"/>}
@@ -856,8 +907,9 @@ function PaperFeed() {
           )}
         </svg>
       </svg>
+      {fault==='jam' && <JamSheet/>}
       {outlet && <DraggableDoc doc={outlet} className="at-outlet" />}
-      {!outlet && feeding && (
+      {!outlet && fault!=='jam' && feeding && (
         <span className="bound-number">
           {Math.min(sheets, Math.floor(count) + 1)} / {sheets}장
         </span>
@@ -917,6 +969,7 @@ function ImpactMotion(){
 }
 
 function Output() {
+  const firstDay=useGame(g=>g.day===1);
   const pins = useGame((g) => g.pins);
   const gauge = useGame((g) => g.gauge);
   const onStapler = useGame((g) => g.docs.find((d) => d.at === 'stapler') ?? null);
@@ -932,6 +985,10 @@ function Output() {
     'M' + point(left, 142) + ' A142 142 0 0 1 ' + point(right, 142) + ' L' + point(right, 119) + ' A119 119 0 0 0 ' + point(left, 119) + 'Z';
   const hit = () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
   const canHit = on || (!pins && !!onStapler);
+  if(firstDay)return <div className="shop-output first-day">
+    <PaperFeed/>
+    <div className="catch-tip"><b>출력물 전달</b>서류를 손님 쪽으로<br/>가볍게 튕겨 주세요.</div>
+  </div>;
   return (
     <div className={'shop-output ' + (on ? 'strike' : '')}>
       <PaperFeed />
@@ -940,7 +997,7 @@ function Output() {
         className="staple-zone"
         data-drop="stapler"
         disabled={!canHit}
-        aria-label={!pins ? '스테이플러 심 보충' : onStapler ? '#' + onStapler.order.id + ' 서류에 스테이플 찍기' : '스테이플러 · 서류를 끌어다 놓기'}
+        aria-label={!pins ? '스테이플러 심 보충' : onStapler ? onStapler.order.customer.name + ' 서류에 스테이플 찍기' : '스테이플러 · 서류를 끌어다 놓기'}
         onPointerDown={(e) => {
           if (canHit && e.button===0 && e.isPrimary) {
             e.preventDefault();
