@@ -89,6 +89,29 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     console.log('UIQA physical print, bind, handoff OK');
     await size(375,667);
     await wait(500);
+    await until('.visitor.speaking');
+    await click('.shop-bubble');
+    await click('.reams button');
+    await click('.print-now');
+    await until('.at-outlet');
+    await wait(350);
+    const start=await center('.at-outlet');
+    const goal=await center('.receiver[data-drop]');
+    const touch=async(type:string,fraction:number)=>send('Input.dispatchTouchEvent',{
+      type,touchPoints:type==='touchEnd'?[]:[{
+        x:start.x+(goal.x-start.x)*fraction,y:start.y+(goal.y-start.y)*fraction
+      }]
+    });
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await touch('touchStart',0);
+    await touch('touchMove',.1);
+    await touch('touchMove',.22);
+    await touch('touchMove',.32);
+    await touch('touchEnd',.32);
+    await until('.departing .carried');
+    await wait(240);
+    expect(await read("!!document.querySelector('.drag-ghost,.at-outlet')")).toBe(false);
+    console.log('UIQA portrait touch flick OK');
     await click('.notebook-btn');
     expect(await read("!!document.querySelector('.nb-page')")).toBe(true);
     await click('.nb-close');

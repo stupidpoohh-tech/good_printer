@@ -310,7 +310,8 @@ function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: D
       type="button"
       className={'doc-item ' + className + (lifted ? ' lifted' : '')}
       aria-pressed={selected}
-      aria-label={where + '의 #' + id + ' 서류 · ' + doc.order.customer.name + (doc.staple ? ' · 철심 찍음' : '') + ' · 끌어서 옮기기'}
+      title="서류를 끌어 옮기거나 손님 쪽으로 빠르게 튕겨 주세요"
+      aria-label={where + '의 #' + id + ' 서류 · ' + doc.order.customer.name + (doc.staple ? ' · 철심 찍음' : '') + ' · 끌어서 옮기기 또는 손님 쪽으로 튕기기'}
       {...bind}
       onClick={() => {
         if (!useDrag.getState().ghost) onTap?.();
@@ -929,7 +930,7 @@ function Output() {
   };
   const shape = (left: number, right: number) =>
     'M' + point(left, 142) + ' A142 142 0 0 1 ' + point(right, 142) + ' L' + point(right, 119) + ' A119 119 0 0 0 ' + point(left, 119) + 'Z';
-  const hit= () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
+  const hit = () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
   const canHit = on || (!pins && !!onStapler);
   return (
     <div className={'shop-output ' + (on ? 'strike' : '')}>

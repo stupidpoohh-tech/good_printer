@@ -117,13 +117,13 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
   }, [key]);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!live.current.payload || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!e.isPrimary || !live.current.payload || (e.pointerType === 'mouse' && e.button !== 0)) return;
     if (useDrag.getState().ghost && !useDrag.getState().ghost?.back) return;
     e.preventDefault();
     const sx = e.clientX;
     const sy = e.clientY;
+    const origin=e.currentTarget.getBoundingClientRect();
     let started = false;
-    if(!e.isPrimary) return;
     cleanup.current();
     const samples=[{x:sx,y:sy,t:e.timeStamp}];
     const record=(ev:PointerEvent)=>{
@@ -203,7 +203,7 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
         useDrag.setState({ lifted: null, ghost: null });
       } else {
         // 제자리로 돌아가는 모습
-        useDrag.setState((s) => ({ ghost: s.ghost && { ...s.ghost, x: sx, y: sy, angle:0, back: true } }));
+        useDrag.setState((s) => ({ ghost: s.ghost && { ...s.ghost, x: origin.left+origin.width/2, y: origin.top+origin.height/2, angle:0, back: true } }));
         const returning=useDrag.getState().ghost;
         window.setTimeout(() => {
           if (useDrag.getState().ghost===returning) useDrag.setState({lifted:null,ghost:null});
