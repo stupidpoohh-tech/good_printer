@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { useGameStore } from '../state/store';
 import { paperName } from '../state/gameMachine';
 import type { Paper, TonerChannel } from '../types';
+import { flickIndex } from './flick';
 import { sound } from '../utils/sound';
 
 /** 끌 수 있는 물건 */
@@ -122,6 +123,13 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
     const sx = e.clientX;
     const sy = e.clientY;
     let started = false;
+    if(!e.isPrimary) return;
+    cleanup.current();
+    const samples=[{x:sx,y:sy,t:e.timeStamp}];
+    const record=(ev:PointerEvent)=>{
+      samples.push({x:ev.clientX,y:ev.clientY,t:ev.timeStamp});
+      while(samples.length>1 && ev.timeStamp-samples[0].t>100)samples.shift();
+    };
     let lastX=sx;
     let still=0;
     const touch=e.pointerType!=='mouse';
@@ -137,6 +145,7 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
     };
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
+      if(p.kind==='doc') record(ev);
       if (!started) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         started = true;
@@ -160,17 +169,41 @@ export function useDraggable(payload: DragPayload | null, ghost: React.ReactNode
       window.clearTimeout(still);
       cleanup.current();
       if (!started) return;
-      const t = targetAt(ev.clientX, ev.clientY - (touch ? h * 0.55 : 0)) ?? targetAt(ev.clientX, ev.clientY);
+      let t = targetAt(ev.clientX, ev.clientY - (touch ? h * 0.55 : 0)) ?? targetAt(ev.clientX, ev.clientY);
+      let thrown=false;
+      if(!t && p.kind==='doc'){
+        record(ev);
+        const people=Array.from(document.querySelectorAll<HTMLElement>('.receiver[data-drop^="pickup-"]'));
+        const index=flickIndex(samples,people.map(el=>el.getBoundingClientRect()),scale);
+        if(index>=0){ t=people[index]; thrown=true; }
+      }
       setHover(null);
       delete document.body.dataset.dragging;
       const ok = !!t && accepts(p, t.dataset.drop!);
+      if(ok && thrown && t){
+        const ghost=document.querySelector<HTMLElement>('.drag-ghost');
+        if(ghost && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+          const box=t.getBoundingClientRect();
+          const copy=ghost.cloneNode(true) as HTMLElement;
+          document.body.appendChild(copy);
+          const x=box.left+box.width*.5-ghost.offsetLeft;
+          const y=box.top+box.height*.62-ghost.offsetTop;
+          const flight=copy.animate([
+            {translate:'0px 0px',scale:1},
+            {translate:x*.55+'px '+(y*.55-32*scale)+'px',scale:1.08},
+            {translate:x+'px '+y+'px',scale:.64,opacity:.25}
+          ],{duration:145,easing:'ease-out'});
+          flight.onfinish=flight.oncancel=()=>copy.remove();
+        }
+        sound.play('flip');
+      }
       if (ok) drop(p,t!.dataset.drop!);
       else miss(p,t?.dataset.drop ?? '');
       if (ok) {
         useDrag.setState({ lifted: null, ghost: null });
       } else {
         // 제자리로 돌아가는 모습
-        useDrag.setState((s) => ({ ghost: s.ghost && { ...s.ghost, x: sx, y: sy, back: true } }));
+        useDrag.setState((s) => ({ ghost: s.ghost && { ...s.ghost, x: sx, y: sy, angle:0, back: true } }));
         const returning=useDrag.getState().ghost;
         window.setTimeout(() => {
           if (useDrag.getState().ghost===returning) useDrag.setState({lifted:null,ghost:null});

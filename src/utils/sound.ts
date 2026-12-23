@@ -68,6 +68,16 @@ class SoundEngine {
     src.start(t0);
   }
 
+  // Spring, metal contact and the return of the handle.
+  private strike(miss:boolean) {
+    this.noise(.023,0,.29,4100);
+    this.tone(miss?136:218,.094,'triangle',.025,.45,74);
+    this.noise(.06,.028,.52,miss?860:2450);
+    this.noise(.044,.106,.21,3700);
+    if(!miss)this.tone(3160,.051,'sine',.03,.077,2320);
+  }
+
+  private stroke=0;
   private last: Partial<Record<string, number>> = {};
 
   play(kind: FxKind | 'press' | 'flip') {
@@ -84,15 +94,46 @@ class SoundEngine {
       case 'meet': [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, .11, 'triangle', i * .065, .2)); break;
       case 'unlock': this.tone(784, .1, 'square', 0, .14); this.tone(1175, .18, 'square', .1, .14); break;
       case 'leaf': this.noise(.13,0,.26,3800); this.noise(.09,.07,.15,1500); break;
-      case 'roller': this.noise(.08,0,.13,760); this.noise(.07,.09,.12,2100); break;
-      case 'click': this.noise(.022, 0, .3, 4200); this.tone(1700, .025, 'square', .005, .07); this.noise(.02, .055, .14, 2600); break;
+      case 'roller': {
+        const pitch=[1,1.046,.98,1.022][this.stroke++%4];
+        this.tone(115*pitch,.17,'triangle',0,.16,184*pitch);
+        this.noise(.063,0,.18,840*pitch);
+        this.noise(.144,.038,.22,2870*pitch);
+        this.noise(.058,.13,.18,1150);
+        break;
+      }
+      case 'click':
+        this.noise(.023,0,.26,3450);
+        this.tone(490,.041,'triangle',0,.24,198);
+        this.noise(.019,.047,.16,1800);
+        break;
       case 'deny': this.tone(220, 0.12, 'square', 0, 0.2); this.tone(180, 0.14, 'square', 0.1, 0.2); break;
       case 'arrive': this.tone(988, 0.12, 'sine', 0, 0.3); this.tone(1319, 0.2, 'sine', 0.1, 0.3); break;
-      case 'print': this.tone(1047,.075,'sine',0,.2); this.noise(.16,.07,.19,740); this.tone(140, 0.6, 'sawtooth', 0, 0.06); break;
-      case 'eject': this.noise(0.12, 0, 0.25, 2400); break;
-      case 'staple_perfect': this.noise(.07,.045,.4,840); this.noise(.045,.09,.22,3200); this.noise(0.05, 0, 0.5, 3000); this.tone(1568, 0.1, 'triangle', 0.04, 0.35); this.tone(2093, 0.22, 'triangle', 0.12, 0.35); break;
-      case 'staple_good': this.noise(.07,.045,.4,840); this.noise(.045,.09,.22,3200); this.noise(0.05, 0, 0.5, 2600); this.tone(1175, 0.12, 'triangle', 0.04, 0.3); break;
-      case 'staple_miss': this.noise(0.08, 0, 0.4, 500); this.tone(160, 0.18, 'sawtooth', 0, 0.15, 90); break;
+      case 'print':
+        this.stroke=0;
+        this.tone(1047,.07,'sine',0,.15);
+        this.noise(.16,.07,.19,740);
+        this.tone(92,.58,'triangle',0,.22,202);
+        break;
+      case 'eject':
+        this.noise(.117,0,.27,3500);
+        this.tone(172,.095,'triangle',.065,.28,85);
+        this.noise(.058,.08,.36,1250);
+        this.noise(.044,.171,.22,2160);
+        break;
+      case 'staple_perfect':
+        this.strike(false);
+        this.tone(1568,.114,'triangle',.074,.29);
+        this.tone(2093,.23,'triangle',.136,.26);
+        break;
+      case 'staple_good':
+        this.strike(false);
+        this.tone(1175,.12,'triangle',.08,.23);
+        break;
+      case 'staple_miss':
+        this.strike(true);
+        this.tone(175,.14,'triangle',.07,.21,92);
+        break;
       case 'coin': this.tone(1319, 0.08, 'square', 0, 0.18); this.tone(1976, 0.25, 'square', 0.07, 0.18); break;
       case 'error': this.tone(330, 0.18, 'sawtooth', 0, 0.2, 200); this.tone(247, 0.25, 'sawtooth', 0.15, 0.2, 150); break;
       case 'walkout': this.tone(523, 0.15, 'sine', 0, 0.25, 392); this.tone(392, 0.3, 'sine', 0.15, 0.25, 262); break;
@@ -103,7 +144,11 @@ class SoundEngine {
       case 'deliver': this.noise(0.1, 0, 0.3, 300); [659, 880, 1175].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.08 + i * 0.08, 0.25)); break;
       case 'receive': this.noise(0.09, 0, 0.25, 2200); this.tone(698, 0.07, 'sine', 0.04, 0.2); break;
       case 'place': this.noise(0.05, 0, 0.3, 900); this.tone(392, 0.09, 'square', 0.03, 0.14); break;
-      case 'handoff': this.noise(.14,0,.24,2800); this.noise(.08,.08,.15,1100); break;
+      case 'handoff':
+        this.noise(.128,0,.29,3100);
+        this.noise(.08,.082,.23,1110);
+        this.tone(245,.09,'triangle',.092,.2,122);
+        break;
       case 'mode': this.tone(660, 0.04, 'square', 0, 0.12); this.tone(990, 0.05, 'square', 0.04, 0.12); break;
       case 'dayend': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, 'triangle', i * 0.12, 0.3)); break;
     }

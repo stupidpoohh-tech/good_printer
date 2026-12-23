@@ -55,6 +55,38 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await wait(900);
     expect(await read("getComputedStyle(document.querySelector('.print-shop')).display")).toBe('grid');
     expect(await read("!!document.querySelector('.wall-clock')")).toBe(true);
+    const until=async(selector:string)=>{
+      for(let i=0;i<90;i++){
+        if(await read('!!document.querySelector('+JSON.stringify(selector)+')'))return;
+        await wait(100);
+      }
+      throw Error('Missing '+selector);
+    };
+    const center=async(selector:string)=>read('(()=>{const b=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}})()');
+    const drag=async(from:string,to:string)=>{
+      const a=await center(from), b=await center(to);
+      for(const [type,pos] of [['mousePressed',a],['mouseMoved',b],['mouseReleased',b]] as const){
+        await send('Input.dispatchMouseEvent',{type,...pos,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+      }
+      await wait(120);
+    };
+    await until('.visitor.speaking');
+    await click('.shop-bubble');
+    await click('.reams button');
+    await click('.five');
+    expect(await read("document.querySelector('.quantity .count').textContent")).toBe('6');
+    await click('.print-now');
+    await until('.moving-page');
+    await until('.at-outlet');
+    await wait(350);
+    await drag('.at-outlet','.staple-zone');
+    await until('.on-stapler');
+    await click('.staple-zone');
+    await until('.stamp-effect');
+    await drag('.on-stapler','.receiver');
+    await until('.departing .carried');
+    expect(await read("!!document.querySelector('.drag-ghost,.on-stapler')")).toBe(false);
+    console.log('UIQA physical print, bind, handoff OK');
     await size(375,667);
     await wait(500);
     await click('.notebook-btn');

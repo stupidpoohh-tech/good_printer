@@ -155,7 +155,7 @@ export function OrderTag({ id, tint, className = '' }: { id: number; tint?: numb
  */
 export function DocStack({ order, job, stapled = false }: { order: Order; job?: PrintSettings; stapled?: boolean }) {
   const copies = job?.copies ?? order.copies;
-  const layers = Math.min(4, 1 + Math.ceil((copies - 1) / 5));
+  const layers = Math.min(4, 1 + Math.ceil((copies - 1) / 3));
   return (
     <span className="doc-stack" style={{ '--tint': tintHex(order.tint) } as React.CSSProperties}>
       <svg aria-hidden="true" viewBox="0 0 44 54" shapeRendering="crispEdges">
@@ -825,10 +825,13 @@ function PaperFeed() {
   // The simulation clock stops during a jam, pause or refill.
   const sheets = spool?.sheets ?? 0;
   const count = spool && sheets ? (sheets * spool.elapsed) / spool.duration : 0;
-  const progress = Math.min(1, (count % 1) * 1.17);
-  const step=Math.floor(progress*14)/14;
+  const phase=count%1;
+  // Roller catches, feeds at speed, then lets go for the last short drop.
+  const progress = Math.min(1, phase<.14 ? phase*.62 : .087+(phase-.14)*1.35);
+  const step=Math.round(progress*22)/22;
   const flex=Math.round(Math.sin(step*Math.PI)*10);
-  const drop=progress===1?Math.floor((count%1-.85)*46):0;
+  const drop=progress===1?Math.round(Math.sin((phase-.816)*17)*6):0;
+  const drift=Math.round(Math.sin(step*Math.PI)*4)*(Math.floor(count)%2?1:-1);
   // 쌓인 장수만큼 두께가 늘어남 (레이어는 최대 5장만 재사용)
   const stack = outlet ? 0 : Math.min(5, Math.ceil(Math.floor(count) / Math.max(1, sheets / 5)));
   const feeding = !!spool && sheets > 0 && fault !== 'paper' && !outlet;
@@ -840,11 +843,12 @@ function PaperFeed() {
         <rect x="24" y="19" width="151" height="4" fill="#666" />
         <svg y="25" width="200" height="105" overflow="hidden">
           {Array.from({ length: stack }, (_, i) => (
-            <path key={i} transform={'translate(0 ' + (16 - i * 4) + ')'} d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4" />
+            <path key={i} transform={'translate('+ (i%2 ? -2 : 1) +' ' + (16 - i * 4) + ')'} d="M37 0H164L141 82H9Z" fill="white" stroke="black" strokeWidth="4" />
           ))}
-          {(stack > 0 || feeding) && (
-            <g transform={'translate(0 ' + (feeding ? Math.round((step - 1) * 84)+drop : 0) + ')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
+          {feeding && (
+            <g transform={'translate('+drift+' ' + (Math.round((step - 1) * 84)+drop) + ') skewX('+(-drift*.6)+')'} className={'moving-page feed-step-' + Math.min(3, Math.floor(progress * 4))}>
               <path d={'M37 -4H164L141 81Q74 '+(81+flex)+' 9 81Z'} fill="white" stroke="#111" strokeWidth="4" />
+              {flex>2 && <path d={'M10 80Q74 '+(81+flex)+' 140 80L142 74Q74 '+(74+flex)+' 12 74Z'} fill="#ddd"/>}
               <path d="M49 14H108M44 27H137M40 39H133M36 51H128M32 63H98" stroke="#111" strokeWidth="4" />
               {tint !== undefined && <path d="M142 2H160L156 18H138Z" fill={tintHex(tint)} stroke="#111" strokeWidth="3" />}
             </g>
@@ -863,7 +867,7 @@ function PaperFeed() {
 
 function BindingFeedback(){
   const event=useGame(g=>g.fx.slice().reverse().find(e=>e.kind.startsWith('staple_')));
-  const [shown,setShown]=useState(0);
+  const [shown,setShown] = useState(0);
   useEffect(()=>{
     if(!event)return;
     setShown(event.id);
@@ -873,10 +877,42 @@ function BindingFeedback(){
   if(!event||shown!==event.id)return null;
   const grade=event.kind.slice(7);
   return <span key={event.id} className={'stamp-effect '+grade} role="status">
-    {grade!=='miss' && <span className="punched"><Sheet stapled/></span>}
+    <svg className="impact-rays" viewBox="0 0 80 56" aria-hidden="true">
+      <path d="M28 23L16 11M23 32H4M30 40L21 49M46 20L50 6M55 26L70 17" fill="none" stroke="currentColor" strokeWidth="4"/>
+    </svg>
     {grade==='perfect' && [0,1,2,3,4].map(i=><i key={i} className={'star s'+i} aria-hidden="true"/>)}
     <b>{grade.toUpperCase()}!</b>
   </span>;
+}
+
+// Re-trigger physical recoil on every hit, even on an immediate retry.
+function ImpactMotion(){
+  const event=useGame(g=>g.fx.slice().reverse().find(e=>e.kind.startsWith('staple_')));
+  const anchor=useRef<HTMLSpanElement>(null);
+  const seen=useRef(event?.id);
+  useEffect(()=>{
+    if(!event || seen.current===event.id)return;
+    seen.current=event.id;
+    const root=anchor.current?.parentElement;
+    if(!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const arm=root.querySelector('.stamp-arm');
+    const paper=root.querySelector('.on-stapler .doc-stack');
+    const base=root.querySelector('.stapler svg');
+    const opts={duration:200,easing:'linear'};
+    arm?.animate([
+      {transform:'rotate(0deg)'},{transform:'rotate(-13deg)',offset:.14},
+      {transform:'rotate(-13deg)',offset:.32},{transform:'rotate(3deg)',offset:.68},
+      {transform:'rotate(0deg)'}
+    ],opts);
+    paper?.animate([
+      {transform:'none'},{transform:'translateY(4px) scale(1.05,.88)',offset:.14},
+      {transform:'translateY(4px) scale(1.05,.88)',offset:.32},
+      {transform:'translateY(-3px) scale(.98,1.04)',offset:.65},{transform:'none'}
+    ],opts);
+    base?.animate([{translate:'0 0'},{translate:'-2px 3px'},{translate:'2px 0'},{translate:'0 0'}],
+      {delay:28,duration:92,easing:'steps(6)'});
+  },[event]);
+  return <span hidden ref={anchor}/>;
 }
 
 function Output() {
@@ -893,18 +929,19 @@ function Output() {
   };
   const shape = (left: number, right: number) =>
     'M' + point(left, 142) + ' A142 142 0 0 1 ' + point(right, 142) + ' L' + point(right, 119) + ' A119 119 0 0 0 ' + point(left, 119) + 'Z';
-  const hit = () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
+  const hit= () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
   const canHit = on || (!pins && !!onStapler);
   return (
     <div className={'shop-output ' + (on ? 'strike' : '')}>
       <PaperFeed />
+      <ImpactMotion />
       <button
         className="staple-zone"
         data-drop="stapler"
         disabled={!canHit}
         aria-label={!pins ? '스테이플러 심 보충' : onStapler ? '#' + onStapler.order.id + ' 서류에 스테이플 찍기' : '스테이플러 · 서류를 끌어다 놓기'}
         onPointerDown={(e) => {
-          if (canHit) {
+          if (canHit && e.button===0 && e.isPrimary) {
             e.preventDefault();
             hit();
           }

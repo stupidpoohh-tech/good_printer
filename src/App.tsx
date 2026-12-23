@@ -8,6 +8,7 @@ import { careerOf } from './state/gameMachine';
 import { introSeen, loadCareer, saveCareer } from './utils/career';
 import './shop.css';
 import './room.css';
+import './feel.css';
 import { Settings } from './components/Settings';
 import { DayEndModal, useDayEndActions } from './components/SettlementModal';
 import { getBestByDay, getUnlockedDay } from './utils/api';

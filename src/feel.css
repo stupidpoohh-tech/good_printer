@@ -1,0 +1,39 @@
+/* Phase 5. Keep targets fixed while their art responds to the hand. */
+.stage .shop-output:has(.stamp-effect) .stamp-arm{animation:none}
+.impact-rays{position:absolute;right:16%;bottom:13%;width:28%;color:#111;opacity:0}
+.perfect .impact-rays{color:#009c60}
+.stage .doc-item:not(.lifted) .doc-stack{animation:none;transform-origin:50% 85%}
+.stage .doc-item.lifted{opacity:0}
+.stage .doc-item.at-outlet{transform-origin:50% 20%}
+.stage .shop-controls .options button:active{transform:none}
+.stage .shop-controls .options button:enabled:active{background:#252525;color:#fff}
+.stage .shop-controls .options>div:has(button:enabled:active){translate:0 2px}
+.stage .shop-controls :is(.print-now,.readout):enabled:active{transform:none;translate:0 3px;scale:.97;box-shadow:none}
+.drag-ghost .doc-stack{transform-origin:50% 15%}
+@media(prefers-reduced-motion:no-preference){
+  .stage .shop-controls :is(.mode-tabs button,.options>div,.print-now,.readout){
+    transition:translate 115ms cubic-bezier(.2,1.8,.4,1),scale 120ms ease-out,box-shadow 90ms;
+  }
+  .stage .shop-controls :is(button:active,.options>div:has(button:active)){transition-duration:0ms}
+  .stage .quantity .count{animation:detent 145ms steps(5)}
+  .stage .doc-item.at-outlet{animation:square-stack .255s steps(8)}
+  .stage .doc-item.on-stapler{animation:slide-in .14s steps(5)}
+  .stage .doc-item:active .doc-stack{scale:.96}
+  .stage .stamp-effect .impact-rays{animation:contact .17s steps(5) 28ms}
+  .stage .stamp-effect .star{animation-delay:36ms}
+  .drag-ghost.back{transition:left .18s ease-out,top .18s ease-out,rotate .16s}
+  .drag-ghost:not(.back) .doc-stack{animation:paper-lift .16s steps(6)}
+  .stage .visitor.departing .carried{animation:catch-stack .29s steps(8) both}
+}
+@keyframes detent{0%{translate:0 4px;scale:1.12 .83}45%{translate:0 -3px;scale:.93 1.17}100%{scale:1}}
+@keyframes square-stack{
+  0%{transform:translate(-8%,-16%) rotate(-7deg) scale(1.15,.83)}
+  34%{transform:translate(4%,6%) rotate(3deg) scale(1.06,.91)}
+  62%{transform:translate(-2%,-4%) rotate(-2deg) scale(.98,1.04)}
+  84%{transform:translateY(2%)}
+  100%{transform:none}
+}
+@keyframes slide-in{from{translate:-22% -7%;rotate:-6deg}70%{translate:3% 1%}}
+@keyframes contact{0%{opacity:1;scale:.5}50%{opacity:1;scale:1}100%{opacity:0;scale:1.38}}
+@keyframes paper-lift{0%{transform:skewX(-6deg) scale(1,.84)}55%{transform:skewX(3deg) scale(1,1.06)}100%{transform:none}}
+@keyframes catch-stack{0%{translate:30% -50%;scale:.5;opacity:0}35%{translate:10% -20%;opacity:1}65%{translate:-6% 8%;scale:1.08}100%{translate:0 0;scale:1}}
