@@ -60,7 +60,7 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
         if(await read('!!document.querySelector('+JSON.stringify(selector)+')'))return;
         await wait(100);
       }
-      throw Error('Missing '+selector);
+      throw Error('Missing '+selector+' '+await read('document.body.innerText.slice(0,500)'));
     };
     const center=async(selector:string)=>read('(()=>{const b=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}})()');
     const drag=async(from:string,to:string)=>{
@@ -133,10 +133,14 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await click('.panel button:nth-of-type(3)');
     expect(await read("!!document.querySelector('.prefs')")).toBe(true);
     // Only this local Vite test tab uses accelerated fixtures.
-    const fixture=async(patch:string)=>send('Runtime.evaluate',{awaitPromise:true,
-      expression:"import('/src/state/store.ts').then(({useGameStore:s})=>s.setState(({game:g})=>({game:{...g,"+patch+"}})))"});
+    const fixture=async(patch:string)=>{const result=await send('Runtime.evaluate',{awaitPromise:true,
+      expression:"import(location.origin+'/src/state/store.ts').then(({useGameStore:s})=>s.setState(({game:g})=>({game:{...g,"+patch+"}})))"});
+      if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails).slice(0,480));
+    };
     await click('.prefs header button');
-    await fixture("paused:false,day:3,runs:3");
+    await fixture("paused:false,day:1,runs:3,nextArrivalIn:0,queue:[],active:null,orderCounter:7");
+    await until('.visitor.speaking');
+    await fixture("day:3,active:{...g.active,greet:0,copies:1}");
     await until('.visitor.speaking');
     await click('.reams button');
     await click('.print-now');
@@ -145,6 +149,10 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     for(const i of [0,1,2,3])await send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x:jam.x,y:jam.y+i*16}]});
     await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await until('.at-outlet');
+    await until('.extra-copy');
+    await click('.extra-copy');
+    await until('.at-outlet');
+    expect(await read("!!document.querySelector('.extra-copy')")).toBe(false);
     await wait(320);
     await drag('.at-outlet','.staple-zone');
     await until('.on-stapler');
@@ -155,7 +163,7 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     expect(await read("document.body.innerText.includes('랭킹')")).toBe(false);
     await click('.inline-store li button:not(:disabled)');
     await until('.inline-store li.owned');
-    console.log('UIQA jam, binding, end shop OK');
+    console.log('UIQA jam, extra copy, binding, end shop OK');
     await send('Page.reload');
     await wait(1800);
     expect(await read("!!document.querySelector('.open-shop')")).toBe(true);

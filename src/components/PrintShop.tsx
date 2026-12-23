@@ -143,14 +143,12 @@ function Sheet({ lines = 4, stapled = false }: { lines?: number; stapled?: boole
 /** 주문 색 인덱스 */
 export function OrderTag({ tint, className = '' }: { id: number; tint?: number; className?: string }) {
   return (
-    <span className={'otag ' + className} style={{ '--tint': tintHex(tint) } as React.CSSProperties}>
-
-    </span>
+    <span aria-hidden="true" className={'otag ' + className} style={{ '--tint': tintHex(tint) } as React.CSSProperties}/>
   );
 }
 
 /**
- * 출력된 서류 묶음: 흰 종이·겹친 윤곽선·본문 줄·색 인덱스 스티커·번호.
+ * 출력된 서류 묶음: 흰 종이·겹친 윤곽선·본문 줄·색 인덱스 스티커.
  * 부수가 많을수록 두꺼워지고, 찍었으면 왼쪽 위에 철심.
  */
 export function DocStack({ order, job, stapled = false }: { order: Order; job?: PrintSettings; stapled?: boolean }) {
