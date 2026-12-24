@@ -1,10 +1,3 @@
-.stage .otag:empty{display:inline-block;width:16px;height:16px;min-width:0;padding:0;vertical-align:middle;border-radius:50%}
-.stage .visitor b.otag:empty{width:20px;height:20px}
-.stage .shop-output.first-day{justify-content:center;gap:9%}
-.stage .first-day .slot{width:35%;height:90%}
-.catch-tip{font-size:17px;font-weight:700;line-height:1.4}
-.catch-tip b{display:block;font-size:21px;margin-bottom:4px}
-.portrait .catch-tip{font-size:21px}
 /* The paper icon echoes the customer's solid coat. */
 .stage .shop-controls .options{grid-template-columns:1fr 1fr .95fr 1.6fr}
 .color-tab{display:inline-block;width:12px;height:16px;vertical-align:middle;background:var(--tint);border:2px solid #111;margin-right:4px;rotate:-5deg}
@@ -12,15 +5,39 @@
 .stage .slips button[data-repeat] b.tab{font-size:13px;gap:2px}
 .stage .slips button[data-repeat] b.tab:before{display:none}
 .stage .slips button[data-repeat][aria-pressed=true]{outline:3px solid #111}
-.stage .paper-trays .shredder{flex:.85;position:relative;justify-content:center;gap:6px;background:#f4f3ee;border-radius:3px}
-.shredder svg{height:94%;max-width:48%;pointer-events:none}
-body[data-dragging=doc] .paper-trays .shredder{background:#ffe2de;border-style:dashed}
-.stage .paper-trays .shredder.drop-over{background:#ffaca2;outline:3px solid #111}
-.shreds{display:flex;position:absolute;bottom:26%;left:19%;width:28%;height:68%;gap:2px;pointer-events:none;z-index:5}
-.shreds i{flex:1;background:white;border:1px solid #111;opacity:0;animation:shred-fall .56s steps(9)}
-.shreds i:nth-child(even){animation-delay:85ms}
-@keyframes shred-fall{0%{opacity:1;scale:1 .1}55%{opacity:1;translate:0 32%;rotate:3deg}100%{translate:0 100%;opacity:0}}
-@media(prefers-reduced-motion:reduce){.shreds{display:none}}
+/* The slot stays in the same place when the binder unlocks. */
+.stage .shop-output{justify-content:flex-start}
+.stage .shop-output .slot{flex:0 0 28%;height:80%;margin-inline:1% 2%}
+.stage .shop-output .staple-zone{width:45%;gap:0}
+.stage .shop-output .stapler{width:33%}
+.stage .shop-output .stapler svg{max-height:78px}
+.stage .shop-output .stapler span{font-size:14px;letter-spacing:-.06em}
+.stage.portrait .shop-output .stapler span{font-size:17px}
+.stage .shop-output .doc-item.on-stapler{right:36%;width:12%}
+.stage .shop-output.strike .doc-item.on-stapler{right:26%;width:11%}
+.stage .shop-machine:has(.shredder) .paper-trays{right:25%}
+.stage .shredder{position:absolute;right:4.8%;bottom:3%;width:18%;height:27%;z-index:4}
+.stage .shredder svg{width:100%;height:100%;display:block;pointer-events:none}
+.stage .shredder.drop-over{background:none!important;outline:none!important}
+body[data-dragging=doc] .shredder .lamp{fill:#ff6548}
+.stage .shredder.drop-over .blade{stroke:#ba3021;fill:#ba3021}
+.stage .shredder.drop-over>svg{translate:0 -3px}
+.cuttings{opacity:0}
+.idle-arrow{position:absolute;pointer-events:none;z-index:6;bottom:100%;left:50%;transform:translateX(-50%);width:29px;filter:drop-shadow(0 2px 0 white)}
+.idle-arrow svg{display:block;width:100%;height:auto}
+.stage.portrait .idle-arrow{width:35px}
+.stage .receiver .idle-arrow{bottom:93%}
+.stage .staple-zone .idle-arrow{left:81%;bottom:80%}
+@media(prefers-reduced-motion:no-preference){
+  .idle-arrow svg{animation:hint-hop .55s steps(6) infinite}
+  .chewing{animation:shred-in .81s steps(10)}
+  .cuttings{animation:shred-down .52s steps(8) .09s}
+  .shredder:has(.chewing)>svg{animation:motor .09s steps(2) 5}
+}
+@keyframes hint-hop{0%,100%{translate:0 0}45%{translate:0 -9px}80%{translate:0 1px}}
+@keyframes shred-in{0%{transform:translateY(-4px)}60%,78%{transform:translateY(40px)}100%{transform:none}}
+@keyframes shred-down{0%{opacity:1;translate:0 -8px}85%{opacity:1;translate:0 33px}100%{opacity:0;translate:0 40px}}
+@keyframes motor{50%{translate:1px 0}}
 .stage .shop-shelf:not(.scan-bed){touch-action:pan-y;user-select:none}
 .stage .jam-sheet{position:absolute;inset:18% 6% auto;width:88%;touch-action:none;cursor:grab;z-index:6;background:none;padding:0;border:0;filter:drop-shadow(3px 4px #1113)}
 .jam-sheet svg{display:block;width:100%;pointer-events:none}

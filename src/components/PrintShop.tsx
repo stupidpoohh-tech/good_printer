@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
 import { canRepeat, repeatDoc, MAX_COPIES, SUPPLY_LIMIT, TONER_STOCK_LIMIT, formatClock, paperName, type Doc, type GameState } from '../state/gameMachine';
 import { tintHex } from '../data/tints';
@@ -303,6 +303,72 @@ function Tickets() {
   );
 }
 
+const IdleCue=createContext<string|null>(null);
+
+// Point at one object at a time. Time spent in a modal or holding a pointer
+// never contributes to the idle delay.
+function useIdleCue(){
+  const open=useSupplyMenu(s=>s.open);
+  const modal=useGameStore(s=>s.ui.notebookOpen||s.ui.settingsOpen||s.ui.helpOpen||s.ui.shopOpen||s.ui.introOpen);
+  const dragging=useDrag(s=>!!s.ghost);
+  const task=useGame(g=>{
+    if(g.paused||g.phase==='TITLE'||g.phase==='DAY_END'||g.spool||g.gauge)return null;
+    const d=g.docs.find(item=>item.at==='outlet')??g.docs[0];
+    if(!d)return null;
+    if(d.job.mode!=='scan' && d.job.copies<d.order.copies && !d.staple)return null;
+    const dest=d.order.staple && !d.staple && g.day>=3?'stapler':'pickup-'+d.order.id;
+    return 'stack-'+d.order.id+'|'+dest;
+  });
+  const [target,setTarget]=useState<string|null>(null);
+  const blocked=open||modal||dragging||!task;
+  useEffect(()=>{
+    if(blocked||!task){setTarget(null);return}
+    const [source,destination]=task.split('|');
+    let timer=0;
+    const stop=()=>{window.clearTimeout(timer);setTarget(null)};
+    const start=()=>{
+      stop();
+      if(document.hidden)return;
+      timer=window.setTimeout(()=>{
+        setTarget(source);
+        timer=window.setTimeout(()=>{
+          setTarget(destination);
+          timer=window.setTimeout(start,1450);
+        },1150);
+      },3200);
+    };
+    start();
+    window.addEventListener('pointerdown',stop,true);
+    window.addEventListener('pointerup',start,true);
+    window.addEventListener('pointercancel',start,true);
+    window.addEventListener('keydown',start,true);
+    window.addEventListener('blur',stop);
+    window.addEventListener('focus',start);
+    document.addEventListener('visibilitychange',start);
+    return ()=>{
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown',stop,true);
+      window.removeEventListener('pointerup',start,true);
+      window.removeEventListener('pointercancel',start,true);
+      window.removeEventListener('keydown',start,true);
+      window.removeEventListener('blur',stop);
+      window.removeEventListener('focus',start);
+      document.removeEventListener('visibilitychange',start);
+    };
+  },[blocked,task]);
+  return blocked?null:target;
+}
+function HintArrow({at}:{at:string}){
+  const target=useContext(IdleCue);
+  if(at!==target)return null;
+  return <span className="idle-arrow" aria-hidden="true">
+    <svg viewBox="0 0 16 15" shapeRendering="crispEdges">
+      <path d="M5 0H11V5H16V8H14V10H12V12H10V14H6V12H4V10H2V8H0V5H5Z" fill="#111"/>
+      <path d="M7 2H9V7H13V8H11V10H9V12H7V10H5V8H3V7H7Z" fill="#ffdc51"/>
+    </svg>
+  </span>;
+}
+
 /** 끌 수 있는 서류 묶음 (배출구·스테이플러·카운터 어디서든 같은 규칙) */
 function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: Doc; className?: string; selected?: boolean; onTap?: () => void }) {
   const id = doc.order.id;
@@ -314,7 +380,6 @@ function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: D
       type="button"
       className={'doc-item ' + className + (lifted ? ' lifted' : '')}
       aria-pressed={selected}
-      title="서류를 끌어 옮기거나 손님 쪽으로 빠르게 튕겨 주세요"
       aria-label={where + '의 서류 · ' + doc.order.customer.name + (doc.staple ? ' · 철심 찍음' : '') + ' · 끌어서 옮기기 또는 손님 쪽으로 튕기기'}
       {...bind}
       onClick={() => {
@@ -322,6 +387,7 @@ function DraggableDoc({ doc, className = '', selected = false, onTap }: { doc: D
       }}
     >
       {stack}
+      <HintArrow at={'stack-'+id}/>
     </button>
   );
 }
@@ -452,6 +518,7 @@ function Counter() {
                     else if(o===order && greeting)dispatch({type:'SKIP_GREET'});
                   }}>
                   <Pet order={o} waiting={!exiting && (!receipt || done)}/>
+                  {receipt && !exiting && <HintArrow at={'pickup-'+id}/>}
                   {meetFx && meetFx.who===o.customer.id && o===order && <MeetBurst key={meetFx.id}/>}
                   {exiting && receipt && !handoff?.result.walkout && <span className="carried"><DocStack order={o} stapled={!!handoff?.result.staple}/></span>}
                 </button>;
@@ -975,7 +1042,7 @@ function ImpactMotion(){
 }
 
 function Output() {
-  const firstDay=useGame(g=>g.day<3);
+  const bindingLocked=useGame(g=>g.day<3);
   const pins = useGame((g) => g.pins);
   const gauge = useGame((g) => g.gauge);
   const onStapler = useGame((g) => g.docs.find((d) => d.at === 'stapler') ?? null);
@@ -991,10 +1058,7 @@ function Output() {
     'M' + point(left, 142) + ' A142 142 0 0 1 ' + point(right, 142) + ' L' + point(right, 119) + ' A119 119 0 0 0 ' + point(left, 119) + 'Z';
   const hit = () => dispatch({ type: pins ? 'STAPLE_HIT' : 'RELOAD_PINS' });
   const canHit = on || (!pins && !!onStapler);
-  if(firstDay)return <div className="shop-output first-day">
-    <PaperFeed/>
-    <div className="catch-tip"><b>출력물 전달</b>서류를 손님 쪽으로<br/>가볍게 튕겨 주세요.</div>
-  </div>;
+  if(bindingLocked)return <div className="shop-output"><PaperFeed/></div>;
   return (
     <div className={'shop-output ' + (on ? 'strike' : '')}>
       <PaperFeed />
@@ -1015,13 +1079,8 @@ function Output() {
         }}
       >
         <BindingFeedback />
-        {!on && !onStapler && <div className="binding-mat" aria-hidden="true">
-          <svg viewBox="0 0 92 52" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <path d="M9 40L22 6H56L43 40Z M43 46H5L6 42M26 15H46M24 21H44M22 27H37"/>
-            <path d="M62 26H85M77 18L85 26L77 34"/>
-          </svg>
-          서류를 놓고 제본
-        </div>}
+        <HintArrow at="stapler"/>
+
         <svg className="arc" viewBox="0 0 300 166" aria-label="스테이플 게이지">
           <g textAnchor="middle" fontSize="22" fontWeight="900" stroke="white" strokeWidth="5" paintOrder="stroke">
             <text x="43" y="48" fill="#0a8fd0">GOOD</text>
@@ -1057,15 +1116,37 @@ function Output() {
 
 function Shredder(){
   const event=useGame(g=>g.fx.slice().reverse().find(f=>f.kind==='shred')?.id);
-  return <div className="shredder" data-drop="shredder" title="버릴 출력물을 이곳에 끌어 놓으세요">
-    <svg viewBox="0 0 56 45" aria-hidden="true" fill="white" stroke="#111" strokeWidth="2.6">
-      <path d="M7 17H49V29H7ZM11 29H45V43H11Z"/>
-      <path d="M14 22V3H39V22M19 9H34M19 14H29"/>
-      <path d="M12 22H43M17 29V40M23 29V41M29 29V38M35 29V41M41 29V39"/>
-      <rect x="44" y="20" width="3" height="3" stroke="none" fill="#bd2535"/>
+  const clip=useId().replace(/:/g,'')+'bin';
+  return <div className="shredder" data-drop="shredder" role="img" aria-label="파쇄기">
+    <svg viewBox="0 0 106 146" aria-hidden="true" fill="white" stroke="#111" strokeWidth="2.8" strokeLinejoin="round">
+      <defs><clipPath id={clip}><path d="M22 83H69V122H22Z"/></clipPath></defs>
+      <path fill="#dededb" stroke="none" d="M3 139H87L105 129V134L88 144H3Z"/>
+      <path fill="#111" d="M14 131H24V140H14ZM69 131H79V140H69ZM88 121H95V130H88Z"/>
+      <path d="M8 57H84V134H8Z"/>
+      <path d="M84 57L99 46V122L84 134Z" fill="#d4d4d1"/>
+      <path d="M9 65H83L99 53" fill="none"/>
+      <path d="M34 72H57" strokeWidth="4"/>
+      <rect x="20" y="81" width="51" height="43" rx="3" fill="#333"/>
+      <g clipPath={'url(#'+clip+')'} strokeWidth="1.6">
+        {Array.from({length:18},(_,i)=><path key={i} d="M-10 0H10V4H-10Z"
+          transform={`translate(${24+i%5*11} ${122-Math.floor(i/5)*5-i%3*2}) rotate(${i*47%96-48})`}/>)}
+        {event && <g key={event} className="cuttings">
+          {[25,32,39,46,53,60,67].map((x,i)=><rect key={x} x={x} y={56+i%3*4} width="4" height="30" />)}
+        </g>}
+      </g>
+      <path d="M4 42L20 29H102V51L86 62H4Z"/>
+      <path d="M86 42L102 29V51L86 62Z" fill="#c7c7c4"/>
+      <path d="M4 42H86M91 48L98 43M91 53L98 48"/>
+      <path d="M17 37L23 33H88L82 37Z" fill="#111" className="blade"/>
+      <svg x="22" y="0" width="62" height="36" overflow="hidden">
+        <g key={event??0} className={event?'chewing':''}>
+          <path d="M4 39L12 4H52L59 12L53 39Z"/>
+          <path d="M52 4L51 12H59M17 15H40M16 21H48M14 27H45M13 33H29" fill="none" strokeWidth="2"/>
+        </g>
+      </svg>
+      <path d="M11 50H22M11 55H22" strokeWidth="2"/>
+      <rect className="lamp" x="70" y="49" width="8" height="6" fill="#9de5c1" strokeWidth="2"/>
     </svg>
-    <b>파쇄기</b>
-    {event && <span key={event} className="shreds" aria-hidden="true">{[0,1,2,3,4].map(n=><i key={n}/>)}</span>}
   </div>;
 }
 
@@ -1097,7 +1178,6 @@ function PaperTrays() {
           </div>
         );
       })}
-      <Shredder/>
     </div>
   );
 }
@@ -1196,6 +1276,7 @@ function OrderWindow(){
 export function PrintShop() {
   const title = useGame((g) => g.phase === 'TITLE');
   return (
+    <IdleCue.Provider value={useIdleCue()}>
     <div className="print-shop">
       <TopLine />
       <Counter />
@@ -1209,9 +1290,11 @@ export function PrintShop() {
           <Art className="drawer" box="955 835 699 86" />
           {!title && <PaperTrays />}
         </div>
+        {!title && <Shredder/>}
         {!title && <OrderWindow />}
       </section>
       <DragLayer />
     </div>
+    </IdleCue.Provider>
   );
 }
