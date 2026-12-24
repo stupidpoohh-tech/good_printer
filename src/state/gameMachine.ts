@@ -17,7 +17,6 @@ import type {
 } from '../types';
 import { CUSTOMERS, buildSpeech, buildTags, generateOrder, GREET_SECONDS, MAX_COPIES } from '../data/orders';
 import { visitLine } from '../data/people';
-import { ORDER_TINTS } from '../data/tints';
 import { getForm } from '../data/forms';
 import { hashString, withRng } from '../utils/rng';
 import { defaultCareer } from '../utils/career';
@@ -90,6 +89,7 @@ export type FxKind =
   | 'coin'
   | 'error'
   | 'walkout'
+  | 'shred'
   | 'refill'
   | 'paper'
   | 'order'
@@ -124,7 +124,7 @@ export const workLevel = (day: number): WorkLevel => (day <= 3 ? 1 : day === 4 ?
 const UNLOCK_NOTES: Record<number, string> = {
   2: '컬러·양면·A3 주문이 들어오기 시작해요.',
   3: '스테이플·복사·스캔 주문이 들어와요. 찍을지는 직접 판단하세요!',
-  4: '이제 인쇄하는 동안 다음 주문을 준비할 수 있어요!',
+  4: '다음 주문도 바로 인쇄할 수 있어요. 스캔 후 출력 주문도 들어와요!',
   5: '인쇄는 복합기에 맡기고, 밀린 서류를 정리해 보세요.',
 };
 
@@ -233,6 +233,7 @@ export interface GameState {
   active: Order | null;
   nextArrivalIn: number;
   orderCounter: number;
+  repeat?: {id:number;copies:number};
   settings: PrintSettings;
   job: PrintSettings | null;
 
@@ -274,6 +275,7 @@ export type GameAction =
   | { type: 'CYCLE_PAPER' }
   | { type: 'ADJUST_COPIES'; delta: number }
   | { type: 'RESET_SETTINGS' }
+  | { type: 'SHRED'; id:number }
   | { type: 'PICK'; id: number }
   | { type: 'SKIP_GREET' }
   | { type: 'RECEIVE' }
@@ -385,16 +387,11 @@ export function liveOrders(s: GameState): Order[] {
   return list;
 }
 
-function nextTint(s: GameState): number {
-  const used = new Set(liveOrders(s).map((o) => o.tint));
-  for (let i = 0; i < ORDER_TINTS.length; i++) if (!used.has(i)) return i;
-  return 0;
-}
 
 /** 진행 중인 작업(출력 중 + 출력된 서류)이 있는지 */
 const hasWork = (s: GameState) => !!s.printing || s.docs.length > 0;
 /** 다음 손님을 카운터로 불러도 되는지 (DAY 1~3 은 한 주문씩) */
-const canServeNext = (s: GameState) => s.level >= 2 || !hasWork(s);
+const canServeNext = (s: GameState) => !(s.printing?.scanFirst && !s.printing.scanned) && (s.level >= 2 || !hasWork(s));
 export const docAt = (s: GameState, at: DocAt) => s.docs.find((d) => d.at === at) ?? null;
 
 /** 손님이 실제로 카운터에 온 순간: 인물수첩 만남 기록 + 반복 방문 대사 */
@@ -416,7 +413,7 @@ export function isPlaying(s: GameState): boolean {
   return PLAY_PHASES.includes(s.phase);
 }
 
-const PAPER_NAME: Record<Paper, string> = { A4: 'A4', A3: 'A3', special: '특수' };
+const PAPER_NAME: Record<Paper, string> = { A4: 'A4', A3: 'A3' };
 export const paperName = (p: Paper) => PAPER_NAME[p];
 
 /** 손님 간격: 하루 시작은 한산하고, 점심 전후로 붐빔 */
@@ -437,12 +434,12 @@ function takeOrder(s: GameState, id?: number): GameState {
   if (!picked) return s;
   const drafts = { ...s.drafts };
   if (s.active) drafts[s.active.id] = s.settings;
-  const settings = drafts[picked.id] ?? { ...DEFAULT_SETTINGS };
+  const settings = drafts[picked.id] ?? { ...DEFAULT_SETTINGS,mode:picked.scanFirst&&!picked.scanned?'scan' as const:DEFAULT_SETTINGS.mode };
   delete drafts[picked.id];
   const queue = s.queue.filter((o) => o.id !== picked.id);
   if (s.active) queue.push(s.active);
   const [met, next] = meet(s, picked);
-  return { ...met, active: next, settings, drafts, queue: queue.sort((a, b) => a.id - b.id) };
+  return { ...met, repeat:undefined, active: next, settings, drafts, queue: queue.sort((a, b) => a.id - b.id) };
 }
 
 // phase 는 화면용 힌트. 프린터·주문 선택·제본·전달은 독립적으로 굴러감
@@ -535,20 +532,38 @@ function bind(s: GameState, outcome: StapleOutcome): GameState {
   };
 }
 
-export function needsExtra(doc:Doc){
-  return doc.at==='outlet' && !doc.staple && doc.order.revised===true &&
-    doc.job.mode!=='scan' && doc.job.copies+1===doc.order.copies;
+export function canRepeat(doc:Doc){
+  return !doc.staple && doc.job.mode!=='scan' && doc.job.copies<MAX_COPIES;
+}
+export function repeatDoc(s:GameState){
+  return s.docs.find(d=>d.order.id===s.repeat?.id && canRepeat(d));
+}
+// Keep an unfinished customer's draft when a returned job takes the counter.
+function resumeOrder(s:GameState, order:Order, settings:PrintSettings):GameState{
+  const drafts={...s.drafts};
+  if(s.active) drafts[s.active.id]=s.settings;
+  const queue=s.active?[s.active,...s.queue]:s.queue;
+  return {...s,queue,drafts,repeat:undefined,active:{...order,bay:undefined,greet:0},settings};
 }
 
 /** 출력이 끝난 작업을 배출구로. 배출구가 막혀 있으면 사라지지 않고 기다림 */
 function eject(s: GameState): GameState {
   if (!s.printing || !s.job) return s;
+  if(s.printing.scanFirst && !s.printing.scanned && s.job.mode==='scan'){
+    const copy=s.printing.kind==='copy';
+    const next:Order={...s.printing,scanned:s.job,original:copy?'glass':undefined};
+    next.speech=buildSpeech(next);
+    const ready=resumeOrder({...s,printing:null,job:null,spool:null,ejectWaiting:false,
+      glass:copy?next.id:null},next,{...DEFAULT_SETTINGS,mode:next.kind});
+    return pushFx(notice(ready,copy?'스캔 완료 · 원본을 그대로 복사해 주세요':'스캔 완료 · 이제 서식을 골라 인쇄해 주세요'),'receive');
+  }
   if (docAt(s, 'outlet')) return s.ejectWaiting ? s : notice({ ...s, ejectWaiting: true }, '배출구가 막혔어요! 서류를 옮겨 주세요');
   const order: Order = { ...s.printing, original: s.printing.original ? 'out' : undefined };
   const previous=s.spool?.previousCopies ?? 0;
   const job=previous ? {...s.job,copies:previous+s.job.copies} : s.job;
   const doc: Doc = { order, job, at: 'outlet', staple: null };
-  return pushFx({ ...s, docs: [...s.docs, doc], spool: null, printing: null, job: null, ejectWaiting: false, glass: s.glass === order.id ? null : s.glass }, 'eject');
+  return pushFx({ ...s, docs: [...s.docs, doc],
+    repeat: !s.active && canRepeat(doc) ? {id:order.id,copies:1} : s.repeat, spool: null, printing: null, job: null, ejectWaiting: false, glass: s.glass === order.id ? null : s.glass }, 'eject');
 }
 
 function finishDay(s: GameState): GameState {
@@ -627,7 +642,7 @@ function tick(state: GameState, rawDt: number): GameState {
           order.speech = buildSpeech(order);
           s = notice(s, '긴급 주문 · 정확히 처리하면 팁 +500원');
         }
-        order.tint = nextTint(s);
+        order.tint = CUSTOMERS.indexOf(order.customer);
         s = pushFx({ ...s, queue: [...s.queue, order] }, 'arrive');
       }
     }
@@ -772,8 +787,16 @@ function tick(state: GameState, rawDt: number): GameState {
 // ── 리듀서 ─────────────────────────────────────────────────────
 export function gameReducer(state: GameState, action: GameAction): GameState {
   if (state.paused && !['SET_PAUSED', 'TOGGLE_PAUSE', 'QUIT_TO_TITLE', 'START_DAY'].includes(action.type)) return state;
+  // The repeat panel owns only its quantity. Other settings belong to the next ticket.
+  if(state.repeat && /^(SET_MODE|CYCLE_MODE|SELECT_FORM|SET_COLOR|SET_DUPLEX|SET_PAPER|TOGGLE_COLOR|TOGGLE_DUPLEX|CYCLE_PAPER|RESET_SETTINGS)$/.test(action.type)){
+    if(action.type==="RESET_SETTINGS")return {...state,repeat:{id:state.repeat.id,copies:1}};
+    if(!state.active)return notice(state,'다른 설정으로 다시 뽑으려면 기존 서류를 파쇄하세요.');
+    state={...state,repeat:undefined};
+  }
   const next = reduceGame(state, action);
-  return next === state ? state : sync(next);
+  if(next===state)return state;
+  if(next.repeat&&!repeatDoc(next))return sync({...next,repeat:undefined});
+  return sync(next);
 }
 
 const MODES: JobKind[] = ['print', 'copy', 'scan'];
@@ -817,21 +840,29 @@ function reduceGame(state: GameState, action: GameAction): GameState {
     case 'TOGGLE_DUPLEX':
       return updateSettings(state, { duplex: state.settings.duplex === 'simplex' ? 'duplex' : 'simplex' });
     case 'CYCLE_PAPER': {
-      const order: Paper[] = ['A4', 'A3', 'special'];
+      const order: Paper[] = ['A4', 'A3'];
       const i = order.indexOf(state.settings.paper);
       return updateSettings(state, { paper: order[(i + 1) % order.length] });
     }
     case 'ADJUST_COPIES': {
+      const doc=repeatDoc(state);
+      if(doc && state.repeat) return pushFx({...state,repeat:{id:doc.order.id,
+        copies:Math.max(1,Math.min(MAX_COPIES-doc.job.copies,state.repeat.copies+action.delta))}},'click');
       const copies = Math.max(1, Math.min(MAX_COPIES, state.settings.copies + action.delta));
       return copies === state.settings.copies ? state : updateSettings(state, { copies });
     }
     case 'RESET_SETTINGS':
       return updateSettings(state, { ...DEFAULT_SETTINGS });
 
-    case 'PICK':
-      if (!isPlaying(state) || state.active?.id === action.id) return state;
+    case 'PICK': {
+      if(!isPlaying(state))return state;
+      const doc=state.docs.find(d=>d.order.id===action.id);
+      if(doc && canRepeat(doc)) return {...state,repeat:{id:action.id,copies:1}};
+      state={...state,repeat:undefined};
+      if(state.active?.id===action.id)return state;
       if (!canServeNext(state)) return deny(state, '지금 주문을 손님께 건넨 뒤에 다음 손님을 받아요');
       return takeOrder(state, action.id);
+    }
     case 'SKIP_GREET':
       return state.active && state.active.greet > 0 ? { ...state, active: { ...state.active, greet: 0 } } : state;
 
@@ -864,18 +895,30 @@ function reduceGame(state: GameState, action: GameAction): GameState {
       return pushFx({ ...state, pins: 5, gauge: waiting && !waiting.staple ? readyGauge(state.day) : state.gauge }, 'refill');
     }
 
+    case 'SHRED': {
+      if(!isPlaying(state))return state;
+      const doc=state.docs.find(d=>d.order.id===action.id);
+      if(!doc)return state;
+      if(doc.job.mode==='scan')return deny(state,'스캔 원본은 파쇄할 수 없어요.');
+      const order:Order={...doc.order,original:doc.order.kind==='print'?undefined:'customer'};
+      const ready=resumeOrder({...state,docs:state.docs.filter(d=>d!==doc),
+        gauge:doc.at==='stapler'?null:state.gauge},order,{...doc.job});
+      return pushFx(notice(ready,order.customer.name+' · 파쇄 완료! 설정을 고쳐 다시 출력하세요.'),'shred');
+    }
     case 'PRINT': {
       if (!isPlaying(state)) return state;
-      const extra=state.docs.find(needsExtra);
-      const s = extra ? {...extra.job,copies:1} : state.settings;
+      const extra=repeatDoc(state);
+      const s = extra ? {...extra.job,copies:state.repeat!.copies} : state.settings;
       if (state.spool) return deny(state, state.level >= 2 ? '복합기는 한 번에 한 작업만 · 다음 설정은 미리 해 두세요' : '작업 중이에요');
-      if (!extra && state.level === 2 && state.docs.length) return deny(state, '앞 주문 서류를 먼저 손님께 건네 주세요');
-      if (!extra && docAt(state, 'outlet')) return deny(state, '배출구의 서류를 먼저 옮겨 주세요');
+      // Move the previous stack to its owner's counter spot before the next run.
+      const parked=state.docs.filter(d=>d!==extra).map(d=>d.at==='outlet'?{...d,at:'counter' as const}:d);
       const taken = new Set(state.docs.map((w) => w.order.bay));
       const bay = extra?.order.bay ?? Array.from({ length: READY_LIMIT }, (_, i) => i).find((i) => !taken.has(i));
       if (bay === undefined) return deny(state, '수령 자리가 찼어요. 서류를 먼저 건네 주세요');
       const o = extra?.order ?? state.active;
       if (!o) return deny(state, '대기 중인 주문이 없습니다');
+      if(o.scanFirst && !o.scanned && s.mode!=='scan')return deny(state,'먼저 원본을 스캔해 주세요.');
+      if(o.scanFirst && o.scanned && s.mode==='scan')return deny(state,'스캔은 끝났어요. 남은 주문을 확인하세요.');
       if (s.mode === 'print') {
         if (!s.formId) return deny(state, '서식을 먼저 선택하세요');
       } else if (!extra && state.glass !== o.id) {
@@ -902,7 +945,9 @@ function reduceGame(state: GameState, action: GameAction): GameState {
           ...state,
           runs,
           active: extra ? state.active : null,
-          docs: extra ? state.docs.filter(d=>d!==extra) : state.docs,
+          docs: parked,
+          repeat: undefined,
+          gauge: extra?.at==='stapler'?null:state.gauge,
           printing: { ...o, greet: 0, bay },
           job,
           settings: extra ? state.settings : { ...DEFAULT_SETTINGS },

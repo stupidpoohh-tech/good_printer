@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSING_GRACE, createInitialState, DAY_LENGTH, DEFAULT_SETTINGS, FINISHER_DELAY, gameReducer, liveOrders, type GameAction, type GameState } from './gameMachine';
-import { generateOrder, GREET_SECONDS, patienceFor } from '../data/orders';
+import { CUSTOMERS, generateOrder, GREET_SECONDS, patienceFor } from '../data/orders';
 import { withRng } from '../utils/rng';
 import { defaultCareer } from '../utils/career';
 import type { Order } from '../types';
@@ -16,7 +16,7 @@ const started = (career = defaultCareer(), day = 1) => run(createInitialState(),
 const withActive = (patch: Partial<Order> = {}, s = tickFor(started(), 1.6)): GameState => {
   const o = s.active!;
   const kind = patch.kind ?? 'print';
-  return { ...s, active: { ...o, kind, original: kind === 'print' ? undefined : 'customer', greet: 0, ...patch } };
+  return { ...s, active: { ...o, kind, scanFirst:false, original: kind === 'print' ? undefined : 'customer', greet: 0, ...patch } };
 };
 
 /** 활성 주문에 맞게 설정 (복사·스캔은 원본까지 올림) */
@@ -45,11 +45,11 @@ describe('주문 생성', () => {
     const [b] = withRng(42, (r) => generateOrder(r, 3, 1));
     expect(a).toEqual(b);
   });
-  it('라벨지는 특수용지 · 스테이플 없음, 스캔은 1부 · 제본 없음', () => {
+  it('라벨지는 A4 · 스테이플 없음, 스캔은 1부 · 제본 없음', () => {
     for (let seed = 0; seed < 400; seed++) {
       const [o] = withRng(seed, (r) => generateOrder(r, 5, 1));
       if (o.formId === 'label') {
-        expect(o.paper).toBe('special');
+        expect(o.paper).toBe('A4');
         expect(o.staple).toBe(false);
       }
       if (o.kind === 'scan') {
@@ -271,12 +271,12 @@ describe('소모품', () => {
     expect(s.paper.A4).toBe(60 - 3);
   });
   it('빈 급지대로는 시작하지 않음', () => {
-    const s = run({ ...configureFor(withActive({ paper: 'A4' })), paper: { A4: 0, A3: 30, special: 20 } }, { type: 'PRINT' });
+    const s = run({ ...configureFor(withActive({ paper: 'A4' })), paper: { A4: 0, A3: 30 } }, { type: 'PRINT' });
     expect(s.spool).toBeNull();
     expect(s.notice?.text).toContain('급지대');
   });
   it('용지 묶음이 없으면 못 채우고, 주문하면 인턴 옆 선반에 도착', () => {
-    let s = run({ ...started(), paper: { A4: 10, A3: 30, special: 20 }, paperStock: { A4: 0, A3: 0, special: 0 } }, { type: 'REFILL_PAPER', paper: 'A4' });
+    let s = run({ ...started(), paper: { A4: 10, A3: 30 }, paperStock: { A4: 0, A3: 0 } }, { type: 'REFILL_PAPER', paper: 'A4' });
     expect(s.paper.A4).toBe(10);
     expect(s.notice?.text).toContain('주문');
     s = run(s, { type: 'ORDER_PAPER', paper: 'A4' });
@@ -354,7 +354,7 @@ describe('추가 요청', () => {
     expect(s.paper.A4).toBe(left-1);
     expect(s.docs).toHaveLength(1);
     expect(s.docs[0].job.copies).toBe(3);
-    expect(run(s,{type:'PRINT'}).spool).toBeNull();
+    expect(run(s,{type:'PRINT'}).spool?.sheets).toBe(1);
     expect(run(s,{type:'HANDOFF'}).stats.perfect).toBe(1);
   });
   it('다음 손님의 설정은 추가 출력과 독립적이다',()=>{
@@ -363,7 +363,7 @@ describe('추가 요청', () => {
     s=run(s,{type:'ADJUST_COPIES',delta:4});
     const active=s.active?.id, draft=s.settings;
     expect(active).toBeDefined();
-    s=finishPrint(run(s,{type:'PRINT'}));
+    s=finishPrint(run(s,{type:'PICK',id:8},{type:'PRINT'}));
     expect(s.active?.id).toBe(active);
     expect(s.settings).toEqual(draft);
     expect(s.docs[0].job.copies).toBe(3);
@@ -440,7 +440,7 @@ describe('주문 색상', () => {
     s = run(s, { type: 'PICK', id: 3 });
     for (const o of [s.active!, ...s.queue]) expect(o.tint).toBe(before[o.id]);
   });
-  it('완료된 주문의 색은 반납되어 다시 쓰임', () => {
+  it('같은 캐릭터는 항상 같은 색을 사용', () => {
     let s = configureFor(withActive({ kind: 'print', staple: false }));
     const tint = s.active!.tint;
     s = finishPrint(run(s, { type: 'PRINT' }));
@@ -448,7 +448,7 @@ describe('주문 색상', () => {
     s = tickFor(run(s, { type: 'HANDOFF' }), 3);
     expect(s.handoff).toBeNull();
     s = tickFor({ ...s, queue: [], nextArrivalIn: 0.05 }, 0.2);
-    expect([s.active, ...s.queue].some((o) => o?.tint === tint)).toBe(true);
+    for(const o of liveOrders(s))expect(o.tint).toBe(CUSTOMERS.indexOf(o.customer));
   });
   it('이탈한 손님의 색도 반납', () => {
     let s = withActive();
@@ -512,10 +512,10 @@ describe('작업 공간 제한', () => {
     let s = configureFor(withActive({ kind: 'print', staple: false }, guests(2, 5)));
     s = finishPrint(run(s, { type: 'PRINT' }));
     expect(s.docs[0].at).toBe('outlet');
-    // 배출구가 찬 상태로는 새 출력을 시작하지 않음
+    // 다른 주문을 시작하면 먼저 나온 묶음은 수령대에 자동으로 옮긴다.
     s = { ...s, active: { ...s.active!, kind: 'print', original: undefined, greet: 0 } };
     s = configureFor(s);
-    expect(run(s, { type: 'PRINT' }).spool).toBeNull();
+    expect(run(s, { type: 'PRINT' }).docs[0].at).toBe('counter');
     // 억지로 출력 중 상태를 만들어도 서류가 덮어써지거나 사라지지 않음
     const forced = { ...run({ ...s, docs: [] }, { type: 'PRINT' }), docs: s.docs };
     let w = tickFor(forced, forced.spool!.duration + 0.3);
@@ -553,7 +553,7 @@ describe('날짜별 해금', () => {
     s = run(s, { type: 'HANDOFF' });
     expect(s.active?.id).toBe(2);
   });
-  it('DAY 4: 인쇄 중 다음 주문 설정 가능, 출력은 앞 서류 전달 뒤', () => {
+  it('DAY 4: 인쇄 중 다음 주문 설정 가능, 전달 전에도 인쇄 가능', () => {
     let s = configureFor(withActive({ kind: 'print', staple: false }, guests(2, 4)));
     expect(s.level).toBe(2);
     s = run(s, { type: 'PRINT' });
@@ -561,8 +561,9 @@ describe('날짜별 해금', () => {
     s = { ...s, active: { ...s.active!, kind: 'print', original: undefined, greet: 0 } };
     s = configureFor(s);
     s = finishPrint(s);
-    expect(run(s, { type: 'PRINT' }).spool).toBeNull();
-    s = run(s, { type: 'HANDOFF', id: 1 }, { type: 'PRINT' });
+    s=run(s,{type:'PRINT'});
+    expect(s.docs[0].at).toBe('counter');
+    s=run(s,{type:'HANDOFF',id:1});
     expect(s.printing?.id).toBe(2);
   });
   it('해금 날에는 안내가 짧게 뜸', () => {
@@ -608,5 +609,39 @@ describe('퇴근', () => {
     s = tickFor(s, CLOSING_GRACE + 0.5, 0.1);
     expect(s.phase).toBe('DAY_END');
     expect(s.log.some((r) => r.walkout)).toBe(true);
+  });
+});
+
+describe('출력 묶음과 복합 주문',()=>{
+  it('임의 부수 추가, 파쇄 후 원래 주문 복구, 중복 정산 방지',()=>{
+    let s=configureFor(withActive({kind:'print',copies:2,staple:false}));
+    s=finishPrint(run(s,{type:'PRINT'}));
+    s=finishPrint(run(s,{type:'ADJUST_COPIES',delta:2},{type:'PRINT'}));
+    expect(s.docs[0].job.copies).toBe(5);
+    const left=s.paper.A4;
+    s=run(s,{type:'SHRED',id:1});
+    expect(s.paper.A4).toBe(left);
+    expect(s.active?.copies).toBe(2);
+    expect(s.docs).toHaveLength(0);
+    expect(s.stats.served).toBe(0);
+    s=finishPrint(run(configureFor(s),{type:'PRINT'}));
+    expect(run(s,{type:'HANDOFF'}).stats.perfect).toBe(1);
+  });
+  for(const kind of ['print','copy'] as const)it('스캔 후 '+kind+' 한 손님 한 번 정산',()=>{
+    let s=withActive({scanFirst:true,kind,copies:2,original:'customer',staple:false});
+    s=run(s,{type:'PLACE_ORIGINAL'},{type:'SET_MODE',mode:'scan'});
+    s=finishPrint(run(s,{type:'PRINT'}));
+    expect(s.docs).toHaveLength(0);
+    expect(s.active?.scanned?.mode).toBe('scan');
+    expect(s.stats.served).toBe(0);
+    expect(s.glass).toBe(kind==='copy'?1:null);
+    s=finishPrint(run(configureFor(s),{type:'PRINT'}));
+    s=run(s,{type:'HANDOFF'});
+    expect(s.stats.perfect).toBe(1);
+    expect(s.log).toHaveLength(1);
+  });
+  it('스캔 원본은 파쇄할 수 없다',()=>{
+    let s=finishPrint(run(configureFor(withActive({kind:'scan'})),{type:'PRINT'}));
+    expect(run(s,{type:'SHRED',id:1}).docs).toHaveLength(1);
   });
 });

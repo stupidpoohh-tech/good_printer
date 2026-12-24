@@ -31,7 +31,7 @@ function accepts(p: DragPayload, target: string): boolean {
       return target === 'owner-' + p.id;
     case 'doc':
       // 서류는 같은 번호 손님·같은 번호 수령 자리·스테이플러로
-      return target === 'pickup-' + p.id || target === 'bay-' + p.id || target === 'stapler';
+      return target === 'pickup-' + p.id || target === 'bay-' + p.id || target === 'stapler' || target === 'shredder';
     case 'toner':
       return target === 'toner-' + p.ch;
     case 'paper':
@@ -49,6 +49,7 @@ function drop(p: DragPayload, target:string): void {
     case 'glass':
       return dispatch({ type: 'RETURN_ORIGINAL' });
     case 'doc':
+      if (target === 'shredder') return dispatch({type:'SHRED',id:p.id});
       if (target === 'stapler') return dispatch({ type: 'MOVE_DOC', id: p.id, to: 'stapler' });
       if (target.startsWith('bay-')) return dispatch({ type: 'MOVE_DOC', id: p.id, to: 'counter' });
       return dispatch({ type: 'HANDOFF', id: p.id, recipient: Number(target.slice(7)) });

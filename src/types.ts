@@ -10,7 +10,7 @@ export type FormId =
 
 export type ColorMode = 'mono' | 'color';
 export type DuplexMode = 'simplex' | 'duplex';
-export type Paper = 'A4' | 'A3' | 'special';
+export type Paper = 'A4' | 'A3';
 /** 작업 종류: 서식 인쇄 / 원본 복사 / 원본 스캔 */
 export type JobKind = 'print' | 'copy' | 'scan';
 
@@ -41,6 +41,9 @@ export interface Order {
   met?: boolean;
   urgent?: boolean;
   revised?: boolean;
+  /** The original is scanned before the printed part of this order. */
+  scanFirst?: boolean;
+  scanned?: PrintSettings;
   id: number;
   kind: JobKind;
   customer: CustomerDef;

@@ -137,6 +137,10 @@ class SoundEngine {
       case 'coin': this.tone(1319, 0.08, 'square', 0, 0.18); this.tone(1976, 0.25, 'square', 0.07, 0.18); break;
       case 'error': this.tone(330, 0.18, 'sawtooth', 0, 0.2, 200); this.tone(247, 0.25, 'sawtooth', 0.15, 0.2, 150); break;
       case 'walkout': this.tone(523, 0.15, 'sine', 0, 0.25, 392); this.tone(392, 0.3, 'sine', 0.15, 0.25, 262); break;
+      case 'shred':
+        this.tone(105,.48,'sawtooth',0,.13,57);
+        for(let i=0;i<8;i++)this.noise(.068,i*.047,.22,920+i%3*640);
+        break;
       case 'refill': this.noise(0.2, 0, 0.2, 700); this.tone(660, 0.12, 'sine', 0.18, 0.25); break;
       case 'scan': this.tone(220, 0.9, 'sawtooth', 0, 0.05, 330); this.noise(0.5, 0.15, 0.08, 1200); break;
       case 'paper': for (let i = 0; i < 3; i++) this.noise(0.06, i * 0.07, 0.22, 1400 + i * 300); this.tone(523, 0.1, 'square', 0.24, 0.12); break;

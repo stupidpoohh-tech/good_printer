@@ -132,7 +132,7 @@ export function useKeyboard() {
         // S: 배출구 서류 → 스테이플러 / D: 배출구·스테이플러 서류 → 카운터
         const toStapler = k === 's' || k === 'S' || k === 'ㄴ';
         const doc = game.docs.find((d) => d.at === 'outlet') ?? (toStapler ? undefined : game.docs.find((d) => d.at === 'stapler'));
-        if (toStapler && game.day===1) return;
+        if (toStapler && game.day<3) return;
         if (doc) dispatch({ type: 'MOVE_DOC', id: doc.order.id, to: toStapler ? 'stapler' : 'counter' });
         return;
       }

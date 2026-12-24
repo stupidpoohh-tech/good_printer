@@ -1,7 +1,7 @@
 import type { ErrorTag, JobKind, Order, Paper, PaperStock, PrintSettings, SettlementResult, StapleJudge, StapleOutcome, Toner } from '../types';
 import { getForm } from '../data/forms';
 
-export const PAPER_MULT = { A4: 1, A3: 1.6, special: 2.2 } as const;
+export const PAPER_MULT = { A4: 1, A3: 1.6 } as const;
 export const UNIT_PRICE = { mono: 150, color: 400 } as const;
 export const STAPLE_FEE = 300;
 export const ERROR_TAG_COST = 200;
@@ -12,10 +12,10 @@ export const STAPLE_MAX_MISSES = 3;
 export const TONER_PRICE = 2000;
 export const TONER_DELIVERY = 14;
 /** 용지 한 묶음 주문 가격과 배송 시간 */
-export const PAPER_PRICE: PaperStock = { A4: 1000, A3: 1500, special: 2000 };
+export const PAPER_PRICE: PaperStock = { A4: 1000, A3: 1500 };
 export const PAPER_DELIVERY = 10;
 /** 급지대 용량(장). 대용량 급지함은 2.5배 */
-export const PAPER_CAPACITY: PaperStock = { A4: 60, A3: 30, special: 20 };
+export const PAPER_CAPACITY: PaperStock = { A4: 60, A3: 30 };
 export const BIG_TRAY_MULT = 2.5;
 export function paperCapacity(paper: Paper, bigTray: boolean): number {
   return Math.round(PAPER_CAPACITY[paper] * (bigTray ? BIG_TRAY_MULT : 1));
@@ -74,7 +74,7 @@ export function judgeStaple(pos: number): StapleJudge {
 // ── 토너 ───────────────────────────────────────────────────────
 export function tonerUsage(job: Pick<PrintSettings, 'copies' | 'duplex' | 'color' | 'paper'> & { mode?: JobKind }, bigToner = false): Toner {
   const pages = pagesOf(job);
-  const mult = (job.paper === 'A3' ? 2 : job.paper === 'special' ? 1.2 : 1) * (bigToner ? 0.5 : 1);
+  const mult = (job.paper === 'A3' ? 2 : 1) * (bigToner ? 0.5 : 1);
   if (job.color === 'mono') return { c: 0, m: 0, y: 0, k: 0.7 * pages * mult };
   const cmy = 0.9 * pages * mult;
   return { c: cmy, m: cmy, y: cmy, k: 0.3 * pages * mult };
@@ -117,7 +117,13 @@ export function evaluateOrder(
 ): SettlementResult {
   const tags = [...findErrors(order, job), ...findFinishingErrors(order, staple)];
 
-  const price = orderPrice(order);
+  if(order.scanFirst){
+    if(!order.scanned) tags.push('작업 불일치');
+    else for(const error of findErrors({...order,kind:'scan'},order.scanned)){
+      if(!tags.includes(error)) tags.push(error);
+    }
+  }
+  const price = orderPrice(order)+(order.scanned ? orderPrice({...order,kind:'scan'}) : 0);
   let revenue: number;
   if (tags.includes('양식 불일치') || tags.includes('작업 불일치')) revenue = 0;
   else if (tags.length > 0) revenue = round10(price * 0.5);
@@ -162,7 +168,7 @@ export function walkoutResult(order: Order): SettlementResult {
 
 const COLOR_LABEL = { mono: '흑백', color: '컬러' } as const;
 const DUPLEX_LABEL = { simplex: '단면', duplex: '양면' } as const;
-const PAPER_LABEL = { A4: 'A4', A3: 'A3', special: '특수' } as const;
+const PAPER_LABEL = { A4: 'A4', A3: 'A3' } as const;
 
 /** 출력 결과 매칭표: 주문 vs 실제 출력 (출력이 끝난 뒤 결과 카드로 표시) */
 export interface MatchRow {
@@ -189,7 +195,7 @@ export function buildMatchRows(order: Order, job: PrintSettings): MatchRow[] {
   ].filter((r) => kind !== 'scan' || (r.key !== 'paper' && r.key !== 'copies'));
 }
 
-export const SETTING_LABELS = { color: { mono: '흑백', color: '컬러' }, duplex: { simplex: '단면', duplex: '양면' }, paper: { A4: 'A4', A3: 'A3', special: '특수' } } as const;
+export const SETTING_LABELS = { color: { mono: '흑백', color: '컬러' }, duplex: { simplex: '단면', duplex: '양면' }, paper: { A4: 'A4', A3: 'A3' } } as const;
 
 /** 요구 조건 체크리스트 (테스트용) */
 export interface CheckItem {

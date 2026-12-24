@@ -60,7 +60,6 @@ export function buildTags(o: Pick<Order, 'kind' | 'formId' | 'copies' | 'duplex'
   if (o.duplex === 'duplex') tags.push('양면');
   if (o.color === 'color') tags.push('컬러');
   if (o.paper === 'A3') tags.push('A3');
-  if (o.paper === 'special') tags.push('특수용지');
   if (o.staple) tags.push('스테이플');
   return tags;
 }
@@ -92,17 +91,18 @@ function buildChat(rng: () => number, kind: JobKind, formId: FormId): string {
   return special && rng() < 0.6 ? pick(rng, special) : pick(rng, SMALL_TALK);
 }
 
-export function buildSpeech(o: Pick<Order, 'kind' | 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple' | 'urgent' | 'revised'>): string {
+export function buildSpeech(o: Pick<Order, 'kind' | 'formId' | 'copies' | 'duplex' | 'color' | 'paper' | 'staple' | 'urgent' | 'revised' | 'scanFirst' | 'scanned'>): string {
   const head = o.revised ? '아, 한 부 더요! ' : o.urgent ? '급해요! ' : '';
   if (o.kind === 'scan') {
     return `${head}이 ${getForm(o.formId).name} ${o.color === 'color' ? '컬러로' : '흑백으로'} 스캔 부탁해요.${o.duplex === 'duplex' ? ' 앞뒤 다요.' : ''}`;
   }
   const what = o.kind === 'copy' ? `이 원본 ${o.copies}부 복사` : `${getForm(o.formId).name} ${o.copies}부 출력`;
-  const extras = [o.paper === 'A3' ? 'A3' : o.paper === 'special' ? '라벨 용지' : '', o.color === 'color' ? '컬러' : '', o.duplex === 'duplex' ? '양면' : ''].filter(Boolean);
+  const extras = [o.paper === 'A3' ? 'A3' : '', o.color === 'color' ? '컬러' : '', o.duplex === 'duplex' ? '양면' : ''].filter(Boolean);
   // 받침 있는 '양면'만 '으로', 나머지(A3·컬러·라벨 용지)는 '로'
   const how = extras.length ? ` ${extras.join(' ')}${extras[extras.length - 1] === '양면' ? '으로' : '로'}요.` : '';
   const tail = o.staple ? ' 스테이플러도 콕!' : '';
-  return `${head}${what} 부탁해요.${how}${tail}`;
+  const first=o.scanFirst && !o.scanned ? '원본을 스캔하고 ' : '';
+  return `${head}${first}${what} 부탁해요.${how}${tail}`;
 }
 
 export function patienceFor(day: number): number {
@@ -116,7 +116,9 @@ export function patienceFor(day: number): number {
 export function generateOrder(rng: () => number, day: number, id: number): Order {
   // One identity per animal. Keep the original RNG draw for reproducible orders.
   const customer = pick(rng, CUSTOMERS);
-  const kind = pickKind(rng, day);
+  const drawn = pickKind(rng, day);
+  const scanFirst = day>=4 && id%6===3;
+  const kind = scanFirst ? (id%12===3?'print':'copy') : drawn;
   let formId = weightedForm(rng);
   if (kind !== 'print' && formId === 'label') formId = 'official';
   if (day === 1 && formId === 'label') formId = 'draft';
@@ -141,23 +143,24 @@ export function generateOrder(rng: () => number, day: number, id: number): Order
   const color = day >= 2 && rColor < Math.min(0.5, 0.2 + day * 0.05) ? 'color' : 'mono';
   let paper: Paper = 'A4';
   if (kind === 'scan') paper = 'A4';
-  else if (formId === 'label') paper = 'special';
+  else if (formId === 'label') paper = 'A4';
   else if (day >= 2 && rPaper < Math.min(0.3, 0.08 + day * 0.04)) paper = 'A3';
   const staple =
     day >= 3 && kind !== 'scan' && formId !== 'label' && (copies >= 2 || duplex === 'duplex') && rStaple < Math.min(0.75, 0.4 + day * 0.07);
-  const patienceMax = patienceFor(day);
+  const patienceMax = patienceFor(day)+(scanFirst?12:0);
   const base = { kind, formId, color, duplex, paper, copies, staple } as const;
   return {
     id,
-    tint: 0,
+    tint: CUSTOMERS.indexOf(customer),
+    scanFirst,
     customer,
     ...base,
     patience: patienceMax,
     patienceMax,
-    chat: buildChat(rng, kind, formId),
+    chat: buildChat(rng, scanFirst?'scan':kind, formId),
     greet: id === 1 || id % 7 === 0 ? GREET_SECONDS : 0,
-    speech: buildSpeech(base),
+    speech: buildSpeech({...base,scanFirst}),
     tags: buildTags(base),
-    original: kind === 'print' ? undefined : 'customer',
+    original: kind === 'print' && !scanFirst ? undefined : 'customer',
   };
 }

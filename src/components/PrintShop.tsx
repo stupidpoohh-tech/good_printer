@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGame, useGameStore } from '../state/store';
-import { needsExtra, MAX_COPIES, SUPPLY_LIMIT, TONER_STOCK_LIMIT, formatClock, paperName, type Doc, type GameState } from '../state/gameMachine';
+import { canRepeat, repeatDoc, MAX_COPIES, SUPPLY_LIMIT, TONER_STOCK_LIMIT, formatClock, paperName, type Doc, type GameState } from '../state/gameMachine';
 import { tintHex } from '../data/tints';
 import { useNotebook } from '../utils/notebook';
 import { RewardPop, useCountUp } from './Rewards';
@@ -110,18 +110,21 @@ export function Pet({ order, waiting = true, index }: { order?: Order; waiting?:
   const remaining = order ? order.patience / order.patienceMax : 1;
   const heat = order && waiting ? Math.min(1, Math.max(0, order.urgent ? 1 - 0.7 * remaining : 1 - remaining / 0.7)) : 0;
   // Tint the white pixels, preserving the black contours and transparent surround.
-  const level = 1 - Math.round(heat * 24) / 30;
+  const color=i===CLERK?'#ffffff':tintHex(i);
+  const urgency=Math.round(heat*20)/20;
+  const [red,green,blue]=[1,3,5].map((off,k)=>
+    Number.parseInt(color.slice(off,off+2),16)/255*(1-urgency)+(k===0?1:.25)*urgency);
   return (
     <svg aria-hidden="true" viewBox={animals[i].join(' ')} preserveAspectRatio="xMidYMax meet">
-      {heat > 0 && (
+      {i!==CLERK && (
         <defs>
           <filter id={id} colorInterpolationFilters="sRGB">
-            <feColorMatrix type="matrix" values={'1 0 0 0 0  0 ' + level + ' 0 0 0  0 0 ' + level + ' 0 0  0 0 0 1 0'} />
+            <feColorMatrix type="matrix" values={`${red} 0 0 0 0  0 ${green} 0 0 0  0 0 ${blue} 0 0  0 0 0 1 0`} />
           </filter>
         </defs>
       )}
       <svg x={x} y={y} width={width} height={height} overflow="hidden">
-      <image x={-x} y={-y} filter={heat > 0 ? 'url(#' + id + ')' : undefined} href={PETS} width="1448" height="1086" /></svg>
+      <image x={-x} y={-y} filter={i!==CLERK ? 'url(#' + id + ')' : undefined} href={PETS} width="1448" height="1086" /></svg>
     </svg>
   );
 }
@@ -143,7 +146,7 @@ function Sheet({ lines = 4, stapled = false }: { lines?: number; stapled?: boole
 /** 주문 색 인덱스 */
 export function OrderTag({ tint, className = '' }: { id: number; tint?: number; className?: string }) {
   return (
-    <span aria-hidden="true" className={'otag ' + className} style={{ '--tint': tintHex(tint) } as React.CSSProperties}/>
+    <span aria-hidden="true" className={'color-tab ' + className} style={{ '--tint': tintHex(tint) } as React.CSSProperties}/>
   );
 }
 
@@ -216,7 +219,7 @@ function Ream({ paper }: { paper: Paper }) {
     <svg aria-hidden="true" viewBox="0 0 40 30" shapeRendering="crispEdges">
       <path d="M2 10L12 3H38V19L28 27H2Z" fill="white" stroke="#111" strokeWidth="2.5" strokeLinejoin="round" />
       <path d="M2 10H28V27M28 10L38 3" fill="none" stroke="#111" strokeWidth="2.5" />
-      <rect x="2" y="15" width="26" height="6" fill={paper === 'special' ? '#6f36ff' : paper === 'A3' ? '#2870ff' : '#00DC84'} />
+      <rect x="2" y="15" width="26" height="6" fill={paper === 'A3' ? '#2870ff' : '#00DC84'} />
       <path d="M3 13H27M3 23H27" stroke="#111" strokeWidth="1" />
     </svg>
   );
@@ -230,10 +233,10 @@ function stepsOf(o: Order, g: Pick<GameState, 'printing' | 'docs' | 'glass' | 'h
   const doc = g.docs.find((d) => d.order.id === o.id);
   const printing = g.printing?.id === o.id;
   const out: { label: string; state: StepState }[] = [];
-  if (o.kind !== 'print')
+  if (o.scanFirst)out.push({label:'스캔',state:o.scanned?'done':printing||g.glass===o.id?'doing':'todo'});
+  else if (o.kind !== 'print')
     out.push({ label: '원본', state: doc || printing || g.glass === o.id ? 'done' : g.held === o.id ? 'doing' : 'todo' });
-  out.push({ label: o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사' : '출력', state: doc ? 'done' : printing ? 'doing' : 'todo' });
-  if(doc && needsExtra(doc))return [...out,{label:'1부 추가',state:'doing'}];
+  out.push({ label: o.kind === 'scan' ? '스캔' : o.kind === 'copy' ? '복사' : '출력', state: doc ? 'done' : o.scanFirst&&!o.scanned?'todo':printing?'doing':'todo' });
   if (o.staple) out.push({ label: '스테이플', state: doc?.staple ? 'done' : doc?.at === 'stapler' ? 'doing' : 'todo' });
   out.push({ label: '전달', state: doc && (doc.at === 'counter' || (!o.staple && doc.at === 'outlet') || doc.staple) ? 'doing' : 'todo' });
   return out;
@@ -249,6 +252,7 @@ function Tickets() {
   const glass = useGame((g) => g.glass);
   const held = useGame((g) => g.held);
   const fault = useGame((g) => g.fault);
+  const repeatId=useGame(g=>g.repeat?.id);
   const work = docs.map((r) => r.order);
   if (printing) work.push(printing);
   const orders = [...work, ...(active ? [active] : []), ...queue].sort((a, b) => a.id - b.id);
@@ -257,6 +261,8 @@ function Tickets() {
       {!orders.length && <span>주문서가 여기에 쌓여요</span>}
       {orders.map((o) => {
         const inWork = work.some((w) => w.id === o.id);
+        const stack=docs.find(d=>d.order.id===o.id);
+        const repeatable=!!stack && canRepeat(stack);
         const steps = stepsOf(o, { printing, docs, glass, held });
         const stalled = printing?.id === o.id && !!fault;
         const urgent = o.urgent || o.patience < 9;
@@ -265,22 +271,21 @@ function Tickets() {
           <button
             key={o.id}
             className={(inWork ? 'in-work' : '') + (urgent ? ' hurry' : '')}
-            aria-disabled={inWork}
-            aria-pressed={active?.id === o.id}
+            aria-disabled={inWork&&!repeatable}
+            aria-pressed={(repeatId??active?.id) === o.id}
             aria-label={label}
-            title={label}
+            data-repeat={repeatable?'true':undefined} title={repeatable?'같은 설정으로 더 인쇄하기':label}
             style={{ '--tint': tintHex(o.tint) } as React.CSSProperties}
-            onClick={() => !inWork && dispatch({ type: 'PICK', id: o.id })}
+            onClick={() => (!inWork||repeatable) && dispatch({ type: 'PICK', id: o.id })}
           >
             <b className="tab">
-              <Pet order={o} waiting={!inWork} /> {o.urgent ? '긴급' : o.revised ? '변경' : !inWork && drafts[o.id]?.formId ? '✎' : ''}
+              <Pet order={o} waiting={!inWork} /> {repeatable ? stack.job.copies+'부 출력' : o.urgent ? '긴급' : o.revised ? '변경' : !inWork && drafts[o.id]?.formId ? '✎' : ''}
             </b>
             <strong>{kindName(o)}</strong>
             <small>
               {o.tags
                 .slice(o.kind === 'scan' ? 1 : 2)
                 .filter((t) => t !== '스테이플')
-                .map((t) => (t === '특수용지' ? '특수' : t))
                 .join(' ') || '흑백 단면'}
             </small>
             <ol className="steps">
@@ -370,7 +375,7 @@ function Counter() {
     bubble = (
       <>
         <small>
-          <OrderTag id={order.id} tint={order.tint} /> {order.customer.name} {order.customer.role}
+          {order.customer.name} {order.customer.role}
         </small>
         <b className="line">{order.chat}</b>
         <span className="next-mark">▼</span>
@@ -380,7 +385,7 @@ function Counter() {
     bubble = (
       <>
         <small>
-          <OrderTag id={order.id} tint={order.tint} /> {order.customer.name} {order.urgent ? ' · 긴급 +500원' : order.revised ? ' · 부수 변경' : ''}
+          {order.customer.name} {order.urgent ? ' · 긴급 +500원' : order.revised ? ' · 부수 변경' : ''}
         </small>
         <b>{order.speech}</b>
         <div className="shop-tags">
@@ -447,7 +452,6 @@ function Counter() {
                     else if(o===order && greeting)dispatch({type:'SKIP_GREET'});
                   }}>
                   <Pet order={o} waiting={!exiting && (!receipt || done)}/>
-                  {!exiting && <b className="otag" style={{'--tint':tintHex(o.tint)} as React.CSSProperties}>{o.patience<9?'!':''}</b>}
                   {meetFx && meetFx.who===o.customer.id && o===order && <MeetBurst key={meetFx.id}/>}
                   {exiting && receipt && !handoff?.result.walkout && <span className="carried"><DocStack order={o} stapled={!!handoff?.result.staple}/></span>}
                 </button>;
@@ -477,8 +481,8 @@ function Counter() {
 }
 
 function Shelf() {
-  const selected = useGame((g) => g.settings.formId);
-  const mode = useGame((g) => g.settings.mode);
+  const selected = useGame((g) => (repeatDoc(g)?.job??g.settings).formId);
+  const mode = useGame(g=>(repeatDoc(g)?.job??g.settings).mode);
   const dispatch = useGameStore((s) => s.dispatch);
   const [more, setMore] = useState(false);
   const gesture=useRef<{x:number;y:number;id:number}|null>(null);
@@ -574,7 +578,10 @@ function Cartridges() {
   const open = useSupplyMenu((m) => m.open);
   const toner = useGame((g) => g.toner);
   const deliveries = useGame((g) => g.deliveries);
-  const s = useGame((g) => g.settings);
+  const settings=useGame(g=>g.settings);
+  const extra=useGame(repeatDoc);
+  const count=useGame(g=>g.repeat?.copies);
+  const s=extra?{...extra.job,copies:count??1}:settings;
   const big = useGame((g) => g.upgrades.bigToner);
   const low = lackingToner(toner, tonerUsage(s, big));
   return (
@@ -592,7 +599,7 @@ function Cartridges() {
   );
 }
 
-const PAPERS: Paper[] = ['A4', 'A3', 'special'];
+const PAPERS: Paper[] = ['A4', 'A3'];
 
 /** 소모품 주문: 토너·용지 (도착하면 인턴 옆 선반에 놓임) */
 function SupplyMenu({ close }: { close: () => void }) {
@@ -665,21 +672,22 @@ function SupplyMenu({ close }: { close: () => void }) {
 }
 
 function Controls() {
-  const s = useGame((g) => g.settings);
+  const settings=useGame(g=>g.settings);
+  const extra=useGame(repeatDoc);
+  const count=useGame(g=>g.repeat?.copies);
+  const s=extra?{...extra.job,copies:count??1}:settings;
   const busy = useGame((g) => !!g.spool);
-  const extra=useGame(g=>g.docs.find(needsExtra));
-  const outletFull = useGame((g) => g.docs.some((d) => d.at === 'outlet'));
-  const waitHand = useGame((g) => g.level === 2 && g.docs.length > 0);
-  const full = useGame((g) => g.docs.length >= 3) || outletFull || waitHand;
+  const full=useGame(g=>g.docs.length>=3);
   const active = useGame((g) => g.active);
   const glass = useGame((g) => g.glass);
   const dispatch = useGameStore((st) => st.dispatch);
   const scan = s.mode === 'scan';
   const ready = s.mode === 'print' ? !!s.formId : !!active && glass === active.id;
   const canPrint = !busy && (!!extra || (!!active && ready && !full));
+  const limit=MAX_COPIES-(extra?.job.copies??0);
   const minus = useRepeat(() => dispatch({ type: 'ADJUST_COPIES', delta: -1 }));
   const plus = useRepeat(() => dispatch({ type: 'ADJUST_COPIES', delta: 1 }));
-  const readout =
+  const readout = extra ? `기존 ${extra.job.copies}부 + ${s.copies}부` :
     s.mode === 'print'
       ? s.formId
         ? getForm(s.formId).name + ' · ' + s.copies + '부'
@@ -713,9 +721,9 @@ function Controls() {
           ))}
         </div>
         <div className={scan ? 'muted' : ''}>
-          {(['A4', 'A3', 'special'] as const).map((paper) => (
+          {(['A4', 'A3'] as const).map((paper) => (
             <button key={paper} disabled={scan} aria-pressed={!scan && s.paper === paper} onClick={() => dispatch({ type: 'SET_PAPER', paper })}>
-              {paper === 'special' ? '특수' : paper}
+              {paper}
             </button>
           ))}
         </div>
@@ -726,24 +734,24 @@ function Controls() {
           <span key={s.copies} className="count">
             {scan ? 1 : s.copies}
           </span>
-          <button aria-label="부수 증가" disabled={scan || s.copies >= MAX_COPIES} {...plus}>
+          <button aria-label="부수 증가" disabled={scan || s.copies >= limit} {...plus}>
             +
           </button>
-          <button className="five" aria-label="부수 5 증가" disabled={scan || s.copies >= MAX_COPIES}
+          <button className="five" aria-label="부수 5 증가" disabled={scan || s.copies >= limit}
             onClick={()=>dispatch({type:'ADJUST_COPIES',delta:5})}>+5</button>
         </div>
       </div>
       <div className="run-row">
         <Cartridges />
         <button className="readout" aria-label="설정 초기화" title="설정 초기화 (R)" onClick={() => dispatch({ type: 'RESET_SETTINGS' })}>
-          {active && <OrderTag id={active.id} tint={active.tint} className="configuring" />}
-          {readout} ↺
+          {extra?<OrderTag id={extra.order.id} tint={extra.order.tint}/>:active && <OrderTag id={active.id} tint={active.tint} className="configuring" />}
+          {readout}{!extra && ' ↺'}
         </button>
-        <button className={'print-now'+(extra?' extra-copy':'')} disabled={!canPrint} onClick={() => dispatch({ type: 'PRINT' })}>
+        <button className="print-now" disabled={!canPrint} onClick={() => dispatch({ type: 'PRINT' })}>
           <svg aria-hidden="true" viewBox="0 0 28 26" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round">
             <path d="M6 9V2H22V9M6 20H2V9H26V20H22M6 15H22V24H6ZM9 19H19" />
           </svg>
-          {busy ? '작업 중' : extra ? '1부 추가' : outletFull ? '배출구 먼저' : full ? '전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
+          {busy ? '작업 중' : !extra && full ? '전달 먼저' : MODE_LABEL[s.mode] + ' 시작'}
         </button>
       </div>
     </section>
@@ -815,7 +823,7 @@ function ScannerGlass() {
 }
 
 function MachineLid(){
-  const mode=useGame(g=>g.settings.mode);
+  const mode=useGame(g=>(repeatDoc(g)?.job??g.settings).mode);
   const hasOriginal=useGame(g=>g.glass!==null || g.held!==null || g.active?.original==='customer');
   const scan=useGame(g=>!!g.spool && g.job?.mode!=='print');
   const open=mode!=='print' && !scan;
@@ -967,7 +975,7 @@ function ImpactMotion(){
 }
 
 function Output() {
-  const firstDay=useGame(g=>g.day===1);
+  const firstDay=useGame(g=>g.day<3);
   const pins = useGame((g) => g.pins);
   const gauge = useGame((g) => g.gauge);
   const onStapler = useGame((g) => g.docs.find((d) => d.at === 'stapler') ?? null);
@@ -1047,17 +1055,31 @@ function Output() {
   );
 }
 
+function Shredder(){
+  const event=useGame(g=>g.fx.slice().reverse().find(f=>f.kind==='shred')?.id);
+  return <div className="shredder" data-drop="shredder" title="버릴 출력물을 이곳에 끌어 놓으세요">
+    <svg viewBox="0 0 56 45" aria-hidden="true" fill="white" stroke="#111" strokeWidth="2.6">
+      <path d="M7 17H49V29H7ZM11 29H45V43H11Z"/>
+      <path d="M14 22V3H39V22M19 9H34M19 14H29"/>
+      <path d="M12 22H43M17 29V40M23 29V41M29 29V38M35 29V41M41 29V39"/>
+      <rect x="44" y="20" width="3" height="3" stroke="none" fill="#bd2535"/>
+    </svg>
+    <b>파쇄기</b>
+    {event && <span key={event} className="shreds" aria-hidden="true">{[0,1,2,3,4].map(n=><i key={n}/>)}</span>}
+  </div>;
+}
+
 /** 복합기 아래 급지대: 용지 묶음을 끌어다 넣는 자리 */
 function PaperTrays() {
   const paper = useGame((g) => g.paper);
   const big = useGame((g) => g.upgrades.bigTray);
   const fault = useGame((g) => g.fault);
   const jobPaper = useGame((g) => g.job?.paper);
-  const current = useGame((g) => g.settings.paper);
+  const current = useGame((g) => (repeatDoc(g)?.job??g.settings).paper);
   return (
     <div className="paper-trays" aria-label="급지대">
       {PAPERS.map((p) => {
-        const cap = paperCapacity(p, big);
+        const cap= paperCapacity(p, big);
         const ratio = paper[p] / cap;
         const empty = fault === 'paper' && jobPaper === p;
         return (
@@ -1075,6 +1097,7 @@ function PaperTrays() {
           </div>
         );
       })}
+      <Shredder/>
     </div>
   );
 }

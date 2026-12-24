@@ -12,8 +12,8 @@ export function defaultCareer(): Career {
     upgrades: { ...NO_UPGRADES },
     toner: { c: 72, m: 58, y: 84, k: 64 },
     tonerStock: { c: 0, m: 0, y: 0, k: 1 },
-    paperStock: { A4: 1, A3: 0, special: 0 },
-    paper: { A4: paperCapacity('A4', false), A3: paperCapacity('A3', false), special: paperCapacity('special', false) },
+    paperStock: { A4: 1, A3: 0 },
+    paper: { A4: paperCapacity('A4', false), A3: paperCapacity('A3', false) },
   };
 }
 
@@ -28,8 +28,8 @@ export function loadCareer(): Career {
       upgrades: { ...base.upgrades, ...c.upgrades },
       toner: { ...base.toner, ...c.toner },
       tonerStock: { ...base.tonerStock, ...c.tonerStock },
-      paper: { ...base.paper, ...c.paper },
-      paperStock: { ...base.paperStock, ...c.paperStock },
+      paper: { A4:c.paper?.A4??base.paper.A4, A3:c.paper?.A3??base.paper.A3 },
+      paperStock: { A4:c.paperStock?.A4??base.paperStock.A4, A3:c.paperStock?.A3??base.paperStock.A3 },
     };
   } catch {
     return base;
@@ -65,7 +65,7 @@ export function buyUpgrade(c: Career, id: UpgradeId): Career | null {
   const next: Career = { ...c, wallet: c.wallet - def.price, upgrades: { ...c.upgrades, [id]: true } };
   if (id === 'bigTray') {
     // 새 급지함은 가득 채워서 설치
-    next.paper = { A4: paperCapacity('A4', true), A3: paperCapacity('A3', true), special: paperCapacity('special', true) };
+    next.paper = { A4: paperCapacity('A4', true), A3: paperCapacity('A3', true) };
   }
   return next;
 }

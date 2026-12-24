@@ -140,6 +140,8 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     await click('.prefs header button');
     await fixture("paused:false,day:1,runs:3,nextArrivalIn:0,queue:[],active:null,orderCounter:7");
     await until('.visitor.speaking');
+    await fixture("day:2");
+    expect(await read("!!document.querySelector('.staple-zone')")).toBe(false);
     await fixture("day:3,active:{...g.active,greet:0,copies:1}");
     await until('.visitor.speaking');
     await click('.reams button');
@@ -149,10 +151,16 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     for(const i of [0,1,2,3])await send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x:jam.x,y:jam.y+i*16}]});
     await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await until('.at-outlet');
-    await until('.extra-copy');
-    await click('.extra-copy');
+    await until('.print-now:enabled');
+    await click('[aria-label="부수 증가"]');
+    await click('.print-now');
     await until('.at-outlet');
-    expect(await read("!!document.querySelector('.extra-copy')")).toBe(false);
+    expect(await read("document.querySelector('.readout').innerText")).toContain('기존 3부');
+    await wait(320);
+    await drag('.at-outlet','.shredder');
+    await until('.visitor.speaking');
+    await click('.print-now');
+    await until('.at-outlet');
     await wait(320);
     await drag('.at-outlet','.staple-zone');
     await until('.on-stapler');
@@ -163,7 +171,7 @@ it.skipIf(!process.env.GITHUB_ACTIONS || !existsSync('/usr/bin/google-chrome'))(
     expect(await read("document.body.innerText.includes('랭킹')")).toBe(false);
     await click('.inline-store li button:not(:disabled)');
     await until('.inline-store li.owned');
-    console.log('UIQA jam, extra copy, binding, end shop OK');
+    console.log('UIQA jam, manual copies, shred and retry, binding, end shop OK');
     await send('Page.reload');
     await wait(1800);
     expect(await read("!!document.querySelector('.open-shop')")).toBe(true);
